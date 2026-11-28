@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.2
+
+<!-- release-source: 920897ecd5b605a2e1a79a34143effe8d36dbf0b -->
+
+- feat: word activity events from Home Assistant's own metadata
+
 ## 0.11.1
 
 <!-- release-source: 44b6f53ca5dbb1babb260c8a99028fede87122f1 -->
