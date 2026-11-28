@@ -48,6 +48,10 @@ export interface Entity {
   state: string;
   /** Home Assistant's translation of the current state in the dashboard language, when it has one. */
   stateLabel?: string;
+  /** Home Assistant's word for what the entity is, in the dashboard language: its device class ("Speaker"), else its domain ("Media player"). */
+  kindLabel?: string;
+  /** Home Assistant's translations of this entity's states, by state, so a logged state reads like the current one. */
+  stateLabels?: Readonly<Record<string, string>>;
   /** Decimals Home Assistant shows for this sensor: the user's display precision, else the integration's suggestion. */
   displayPrecision?: number;
   attributes: Record<string, unknown>;

@@ -259,9 +259,11 @@ describe("activity curation", () => {
   });
 
   it("falls back to generic templates and Home Assistant's message in the full log only", () => {
-    const events = [{ entityId: "automation.example_lights", when: base, message: "triggered by time" }, event("vacuum.example_robot", "returning", 1), event("sensor.example_gone", "on", 2)];
+    const events = [{ entityId: "automation.example_lights", when: base, message: "triggered by time" }, event("vacuum.example_robot", "returning", 1), event("sensor.example_gone", "on", 2),
+      { entityId: "light.example_lamp", when: base - 3 * minute, message: "was noted by hand" }, event("update.example_firmware", "on", 4)];
+    // An automation's run is worded by the dashboard; only other messages are Home Assistant's own.
     expect(sentences(curateActivity(events, activityEntities, { mode: "full", language: "en", people: false }))).toEqual([
-      "Evening lights triggered by time", "Robot vacuum changed to Returning", "sensor.example_gone turned on",
+      "Evening lights was triggered", "Robot vacuum changed to Returning", "sensor.example_gone turned on", "Reading lamp was noted by hand", "Firmware: Update available",
     ]);
     expect(curated(events)).toEqual([]);
   });
@@ -281,13 +283,74 @@ describe("activity curation", () => {
     const items = curateActivity(events, home, { mode: "full", language: "en", people: false });
     expect(items.filter(item => item.kind === "finished").map(item => item.entityId)).toEqual([ids[0]]);
     expect(items.filter(item => item.kind === "started").map(item => item.entityId)).toEqual([ids[0]]);
-    expect(sentences(items.filter(item => item.entityId === ids[1]), norwegian)).toEqual(["Example car Climate ble slått av", "Example car Climate ble slått på"]);
-    // An added source still reports its changes, as turned on and off.
+    expect(sentences(curateActivity(events, home, { mode: "full", language: "nb", people: false }).filter(item => item.entityId === ids[1]), norwegian)).toEqual(["Example car Climate: Av", "Example car Climate: På"]);
+    // An added source still reports its changes, as the state it reports.
     expect(sentences(curateActivity(events, home, { mode: "curated", language: "en", people: false, sources: home.map(entity => entity.preferenceId) })))
-      .toEqual(expect.arrayContaining(["Example dryer Running finished", "Example car Climate turned off", "Example car Cabin turned off"]));
+      .toEqual(expect.arrayContaining(["Example dryer Running finished", "Example car Climate: Off", "Example car Cabin: Off"]));
   });
 
-  it("writes logged dates, times, readings and states in the dashboard language and hides values it cannot read", () => {
+  it("words sensor events from the device registry and state labels instead of turned on and off", () => {
+    const sensor = (entityId: string, friendly: string, deviceClass?: string, value = "off") => state(entityId, value, { friendly_name: friendly, ...(deviceClass ? { device_class: deviceClass } : {}) });
+    const ids = ["binary_sensor.example_entrance_person", "binary_sensor.example_detection", "binary_sensor.example_hall_sensor", "binary_sensor.example_car_charging",
+      "binary_sensor.example_car_lock", "sensor.example_dishwasher_phase"];
+    const translations = {
+      "component.binary_sensor.entity_component._.state.on": "På", "component.binary_sensor.entity_component._.state.off": "Av",
+      "component.binary_sensor.entity_component.battery_charging.state.on": "Lader", "component.binary_sensor.entity_component.battery_charging.state.off": "Lader ikke",
+      "component.example.entity.sensor.phase.state.wash": "Vask", "component.example.entity.sensor.phase.state.rinse": "Skylling",
+    };
+    const home = mapHome({
+      [ids[0]]: sensor(ids[0], "Entrance Person", "motion"), [ids[1]]: sensor(ids[1], "Person Detection", "motion"), [ids[2]]: sensor(ids[2], "Hall sensor", "motion"),
+      [ids[3]]: sensor(ids[3], "Example car Charging", "battery_charging"), [ids[4]]: sensor(ids[4], "Example car Lock", "lock"), [ids[5]]: sensor(ids[5], "Example dishwasher Phase", undefined, "wash"),
+    }, { areas: [], devices: [{ id: "entrance", name: "Entrance" }, { id: "driveway", name: "Camera", name_by_user: "Driveway" }, { id: "hall", name: "Hall sensor" }, { id: "car", name: "Example car" }],
+      entities: [{ id: "a", entity_id: ids[0], device_id: "entrance" }, { id: "b", entity_id: ids[1], device_id: "driveway" }, { id: "c", entity_id: ids[2], device_id: "hall" },
+        { id: "d", entity_id: ids[3], device_id: "car" }, { id: "e", entity_id: ids[4], device_id: "car" }, { id: "f", entity_id: ids[5], platform: "example", translation_key: "phase" }] }, "home", undefined, undefined, translations).entities;
+    const events = ids.slice(0, 5).flatMap((entityId, index) => [event(entityId, "on", 20 + index), event(entityId, "off", 10 + index)]).concat(event(ids[5], "rinse", 1));
+    const worded = (options: Partial<ActivityOptions>) => curateActivity(events, home, { mode: "full", language: "nb", people: false, ...options });
+    expect(sentences(worded({}), norwegian)).toEqual([
+      // A state other than the current one still reads in Home Assistant's words.
+      "Example dishwasher Phase endret til Skylling",
+      // What was sensed and where: the entity's own name and its device, also when the name does not start with the device.
+      "Person ikke lenger ved Entrance", "Person Detection ikke lenger ved Driveway",
+      // A sensor named after its device, and one that senses nothing, read as the state they report: the dashboard's word for the class,
+      // or Home Assistant's where it has none. A lock sensor is unlocked when on.
+      "Hall sensor: Ingen utslag", "Example car Charging: Lader ikke", "Example car Lock: Låst",
+      "Person oppdaget ved Entrance", "Person Detection oppdaget ved Driveway", "Hall sensor: Bevegelse oppdaget", "Example car Charging: Lader", "Example car Lock: Ulåst",
+    ]);
+    // Latest events tells that something was sensed, not that it went away again.
+    const latest = worded({ mode: "curated", sources: home.map(entity => entity.preferenceId), collapseMs: 0 });
+    expect(sentences(latest, norwegian)).toEqual(["Example car Charging: Lader ikke", "Example car Lock: Låst", "Person oppdaget ved Entrance", "Person Detection oppdaget ved Driveway",
+      "Hall sensor: Bevegelse oppdaget", "Example car Charging: Lader", "Example car Lock: Ulåst"]);
+    expect(latest.map(item => item.kind)).toEqual(["off", "off", "detected", "detected", "on", "on", "on"]);
+  });
+
+  it("adds what a sentence leaves unsaid about its source: its kind, device and area", () => {
+    const ids = ["media_player.example_living", "light.example_ceiling", "light.example_hall_ceiling", "switch.example_privacy", "lock.example_entry", "binary_sensor.example_car_plug"];
+    const translations = { "component.media_player.entity_component._.name": "Media player", "component.media_player.entity_component.speaker.name": "Speaker",
+      "component.light.entity_component._.name": "Light", "component.switch.entity_component._.name": "Switch", "component.lock.entity_component._.name": "Lock" };
+    const home = mapHome({
+      [ids[0]]: state(ids[0], "playing", { friendly_name: "Living room", device_class: "speaker" }), [ids[1]]: state(ids[1], "off", { friendly_name: "Ceiling light" }),
+      [ids[2]]: state(ids[2], "off", { friendly_name: "Ceiling light" }), [ids[3]]: state(ids[3], "off", { friendly_name: "Privacy" }),
+      [ids[4]]: state(ids[4], "locked", { friendly_name: "Entry" }), [ids[5]]: state(ids[5], "off", { friendly_name: "Example car Plug", device_class: "plug" }),
+    }, { areas: [{ area_id: "living", name: "Living room" }, { area_id: "bath", name: "Bathroom" }, { area_id: "hall", name: "Hall" }],
+      devices: [{ id: "speaker", name: "Living room", area_id: "living" }, { id: "bath-light", name: "Ceiling light", area_id: "bath" }, { id: "hall-light", name: "Ceiling light", area_id: "hall" },
+        { id: "camera", name: "Camera", name_by_user: "Driveway" }, { id: "entry", name: "Entry", area_id: "hall" }, { id: "car", name: "Example car" }],
+      entities: ids.map((entity_id, index) => ({ id: `e${index}`, entity_id, device_id: ["speaker", "bath-light", "hall-light", "camera", "entry", "car"][index] })) }, "home", undefined, undefined, translations);
+    const events = [event(ids[0], "paused", 1), event(ids[1], "on", 2), event(ids[2], "on", 3), event(ids[3], "on", 4), event(ids[4], "unlocked", 5), event(ids[5], "on", 6)];
+    const items = curateActivity(events, home.entities, { mode: "full", language: "en", people: false, areas: home.areas });
+    expect(items.map(item => [english.message(item.sentence), item.context])).toEqual([
+      // Named after its device and area, so only the kind is unsaid; the device class names it before the domain does.
+      ["Living room changed to Paused", "Speaker"],
+      // Its name says it is a light, and the area tells two of them apart.
+      ["Ceiling light turned on", "Bathroom"], ["Ceiling light turned on", "Hall"],
+      // A name of its own without the device's gets the device.
+      ["Privacy turned on", "Driveway"],
+      // The lock icon tells the kind, and a name that carries the device needs nothing when it has no area.
+      ["Entry unlocked", "Hall"], ["Example car Plug: Plugged in", undefined],
+    ]);
+    expect(curateActivity(events, home.entities, { mode: "full", language: "en", people: false }).map(item => item.context)).toEqual(["Speaker", undefined, undefined, "Driveway", undefined, undefined]);
+  });
+
+  it("writes logged dates, times, readings and states in the dashboard language and shows other values as Home Assistant reports them", () => {
     const logged = mapHome({
       "sensor.example_seen": state("sensor.example_seen", "2026-10-06T09:00:00+00:00", { device_class: "timestamp", friendly_name: "Example car Last seen" }),
       "sensor.example_summary": state("sensor.example_summary", "2026-10-06", { friendly_name: "Example summary" }),
@@ -304,18 +367,20 @@ describe("activity curation", () => {
       event("sensor.example_bass", "-1", 4), event("sensor.example_state", "charging", 5), event("sensor.example_state", "OnOffSwitch", 6), event("sensor.example_state", "70d07efffea63716", 7),
       event("select.example_mode", "previous", 8), event("input_select.example_scene", "Movie night", 9), event("scene.example_morning", "2026-10-06T05:00:00+00:00", 10),
       event("button.example_identify", "2026-10-06T05:00:00+00:00", 11), event("sensor.example_gone", "suspended", 12),
+      event("sensor.example_state", "eBrand large_mix", 13), event("sensor.example_state", "", 14),
     ], logged, { mode: "full", language, people: false, timeZone: "Europe/Oslo" }), createI18n(language));
     expect(log("en")).toEqual([
       "Example car Last seen changed to 6 Oct 2026, 11:47", "Example summary changed to 6 Oct 2026", "Example clip made changed to 6 Oct 2026, 08:00",
-      "Example speaker Bass changed to -1 dB", "Example car State changed to Charging", "Example car State changed status", "Example car State changed status",
+      "Example speaker Bass changed to -1 dB", "Example car State changed to Charging", "Example car State changed to OnOffSwitch", "Example car State changed to 70d07efffea63716",
       "Example plug Startup changed to Previous", "Example living mode changed to Movie night", "Example morning was activated", "Example identify was pressed",
-      "sensor.example_gone changed to Suspended",
+      // A value written for people keeps its capitals; only an empty value has nothing to show.
+      "sensor.example_gone changed to Suspended", "Example car State changed to eBrand large mix", "Example car State changed status",
     ]);
     expect(log("nb")).toEqual([
       "Example car Last seen endret til 6. okt. 2026, 11:47", "Example summary endret til 6. okt. 2026", "Example clip made endret til 6. okt. 2026, 08:00",
-      "Example speaker Bass endret til −1 dB", "Example car State endret status", "Example car State endret status", "Example car State endret status",
-      "Example plug Startup endret status", "Example living mode endret til Movie night", "Example morning ble aktivert", "Example identify ble trykket",
-      "sensor.example_gone endret status",
+      "Example speaker Bass endret til −1 dB", "Example car State endret til Charging", "Example car State endret til OnOffSwitch", "Example car State endret til 70d07efffea63716",
+      "Example plug Startup endret til Previous", "Example living mode endret til Movie night", "Example morning ble aktivert", "Example identify ble trykket",
+      "sensor.example_gone endret til Suspended", "Example car State endret til eBrand large mix", "Example car State endret status",
     ]);
   });
 
@@ -542,7 +607,7 @@ describe("Activity log", () => {
     expect(log().getByRole("status")).toHaveTextContent("Loading activity…");
     expect(subscribers[0].options).toEqual({ start: new Date("2026-10-05T22:00:00.000Z"), end: undefined, entityIds: undefined });
     act(() => subscribers[0].receive(events));
-    expect(rows()).toEqual(["Garage door opened13:55", "Front door unlocked13:50", "Reading lamp turned on13:45", "Evening lights triggered by time13:40"]);
+    expect(rows()).toEqual(["Garage door opened13:55", "Front door unlockedHall13:50", "Reading lamp turned on13:45", "Evening lights was triggered13:40"]);
     expect(log().getByRole("link", { name: /Open logbook in Home Assistant/ })).toHaveAttribute("href", "http://ha.local:8123/logbook");
   });
 
@@ -566,11 +631,11 @@ describe("Activity log", () => {
     family.value = { ...family.value, activity: { panel: true, people: false, hidden: ["openings", "other"] }, setActivity };
     render(view());
     act(() => subscribers[1].receive(events));
-    expect(rows()).toEqual(["Front door unlocked13:50"]);
+    expect(rows()).toEqual(["Front door unlockedHall13:50"]);
     const all = log().getByRole("switch", { name: "Show all events" });
     expect(all).not.toBeChecked();
     fireEvent.click(all);
-    expect(rows()).toEqual(["Garage door opened13:55", "Front door unlocked13:50", "Reading lamp turned on13:45", "Evening lights triggered by time13:40"]);
+    expect(rows()).toEqual(["Garage door opened13:55", "Front door unlockedHall13:50", "Reading lamp turned on13:45", "Evening lights was triggered13:40"]);
     // The area, type and day filters still apply, and the saved choice is untouched.
     fireEvent.change(log().getByLabelText("Area"), { target: { value: "garage" } });
     expect(rows()).toEqual(["Garage door opened13:55"]);
@@ -579,7 +644,7 @@ describe("Activity log", () => {
     render(view());
     act(() => subscribers[2].receive(events));
     expect(log().getByRole("switch", { name: "Show all events" })).not.toBeChecked();
-    expect(rows()).toEqual(["Front door unlocked13:50"]);
+    expect(rows()).toEqual(["Front door unlockedHall13:50"]);
   });
 
   it("switches to yesterday with a closed window and marks cached entries stale while offline", () => {
@@ -594,7 +659,7 @@ describe("Activity log", () => {
     act(() => subscribers[1].receive([event("lock.example_front", "locked", 900)]));
     rerender(view(false));
     expect(log().getByText("Cached activity is stale while Home Assistant is offline.")).toBeVisible();
-    expect(rows()).toEqual(["Front door locked23:00"]);
+    expect(rows()).toEqual(["Front door lockedHall23:00"]);
   });
 });
 

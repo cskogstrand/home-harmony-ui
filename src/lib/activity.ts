@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Entity } from "@/types/api";
+import type { Area, Entity } from "@/types/api";
 import { createI18n, msg, type Language, type Message, type MessageKey, type MessageValues } from "./i18n";
 import { entityReading, entityStateLabel, humanizeState } from "./ha-model";
 import { homeStatusGroup, type HomeStatusGroup } from "./home-status";
@@ -46,7 +46,7 @@ export function mergeLogbook(previous: LogbookEvent[], batch: LogbookEvent[], li
 
 /** What an event means for the household. Quiet kinds (see `quietKinds`) stay out of the curated panel. */
 export type ActivityKind = "opened" | "closed" | "locked" | "unlocked" | "jammed" | "alarm" | "finished" | "started" | "docked" | "error"
-  | "person-detected" | "clear" | "doorbell" | "pressed" | "event" | "came-home" | "left-home" | "arrived" | "on" | "off" | "transition" | "changed" | "message";
+  | "person-detected" | "detected" | "clear" | "doorbell" | "pressed" | "event" | "came-home" | "left-home" | "arrived" | "on" | "off" | "transition" | "changed" | "message";
 export type ActivityIcon = "door" | "garage" | "window" | "lock" | "alarm" | "appliance" | "robot" | "mower" | "camera" | "doorbell" | "person" | "power" | "activity";
 export type ActivityGroup = HomeStatusGroup | "people" | "other";
 // What each icon's events count as when the owner hides event types; people have their own opt-in.
@@ -68,6 +68,8 @@ export interface ActivityItem {
   path?: string;
   /** Changes of the same entity folded into this item (1 when nothing was folded). */
   count: number;
+  /** What the sentence leaves unsaid about its source, such as "Speaker", "Driveway · Outside" or "Bathroom". */
+  context?: string;
 }
 export interface ActivityOptions {
   /** `curated` shows the chosen sources' meaningful changes and folds flapping; `full` shows every event. */
@@ -88,6 +90,8 @@ export interface ActivityOptions {
   hidden?: readonly ActivityCategory[];
   /** The home's time zone, for logged timestamp states; the browser's when omitted. */
   timeZone?: string;
+  /** The home's areas, to name a source's area beside its sentence; no area is named when omitted. */
+  areas?: Pick<Area, "id" | "name">[];
 }
 
 const peopleDomains = new Set(["person", "device_tracker"]);
@@ -100,6 +104,9 @@ const quietKinds = new Set<ActivityKind>(["transition", "started", "clear", "cha
 const excludedDomains = new Set(["automation", "script", "scene", "update", "zone", "sun", "weather", "calendar", "todo", "camera", "image",
   "number", "input_number", "counter", "timer", "conversation", "stt", "tts", "wake_word", "assist_satellite", "ai_task", "notify", "tag",
   "button", "input_button", "text", "input_text", "date", "time", "datetime", "input_datetime"]);
+
+// Binary sensor classes that sense something appearing at a place, so their events read "Motion detected at Entrance".
+const sensedClasses = new Set(["motion", "occupancy", "sound", "vibration", "smoke", "gas", "carbon_monoxide", "moisture", "tamper"]);
 
 const deviceClass = (entity?: Entity) => String(entity?.attributes.device_class ?? "");
 const numeric = (entity: Entity) => entity.domain === "sensor" && (entity.attributes.unit_of_measurement !== undefined
@@ -154,12 +161,24 @@ export function curatedActivityEntityIds(entities: Entity[], options: Pick<Activ
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const isoMoment = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?$/;
-// Untranslated integration values read as English words at best and as machine tokens ("OnOffSwitch", "70d07e…") at worst.
-const englishWords = (value: string) => /^[A-Za-z]+(?:[ _][A-Za-z]+)*$/.test(value) && !/[a-z][A-Z]/.test(value);
 // Owners write these values themselves, in their own language.
 const ownWords = new Set(["input_select", "input_text", "text"]);
 
-/** A dashboard-language text for a logged state, or undefined when the value has no readable form. */
+/** The entity as it was in a logged state, with Home Assistant's label for that state. */
+const loggedAs = (entity: Entity, state: string): Entity => ({ ...entity, state, stateLabel: entity.stateLabels?.[state] });
+
+/**
+ * What an entity reports and where, from the device registry: its own name without its device's, and the device (or `place`).
+ * "Entrance Person" on the Entrance camera is a Person at Entrance. Undefined when the entity has no name of its own beside its device.
+ */
+function whatAndWhere(entity: Entity | undefined, place?: string) {
+  const device = (entity?.device?.name_by_user || entity?.device?.name)?.trim();
+  if (!entity || !device) return;
+  const what = entity.name.toLowerCase().startsWith(`${device.toLowerCase()} `) ? entity.name.slice(device.length + 1).trim() : entity.name;
+  if (what && what.toLowerCase() !== device.toLowerCase()) return { what, where: place ?? device };
+}
+
+/** A text for a logged state: in the dashboard's language where it or Home Assistant has the words, else as Home Assistant reports it. Undefined for an empty value. */
 function stateText(entity: Entity | undefined, value: string, options: ActivityOptions) {
   const { language } = options;
   const { locale, dateLabel } = createI18n(language);
@@ -171,13 +190,10 @@ function stateText(entity: Entity | undefined, value: string, options: ActivityO
     const when = Date.parse(`${date}T${time}${offset ? offset.replace(/^([+-]\d{2})(\d{2})$/, "$1:$2") : "Z"}`);
     return Number.isFinite(when) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: offset ? options.timeZone : "UTC" }).format(when) : undefined;
   }
-  if (!entity) return language === "en" && englishWords(value) ? humanizeState(value) : undefined;
-  // Home Assistant's translation is known for the entity's current state only.
-  const logged = { ...entity, state: value, stateLabel: value === entity.state ? entity.stateLabel : undefined };
-  if (value.trim() && Number.isFinite(Number(value)) || ownWords.has(entity.domain)) return entityReading(logged, language);
-  const label = entityStateLabel(logged, language);
-  if (logged.stateLabel || label !== humanizeState(value)) return label;
-  return language === "en" && englishWords(value) ? label : undefined;
+  if (!value.trim()) return undefined;
+  if (!entity) return humanizeState(value);
+  const logged = loggedAs(entity, value);
+  return Number.isFinite(Number(value)) || ownWords.has(entity.domain) ? entityReading(logged, language) : entityStateLabel(logged, language);
 }
 
 function classify(event: LogbookEvent, entity: Entity | undefined, options: ActivityOptions): { kind: ActivityKind; icon: ActivityIcon; sentence: Message } {
@@ -185,9 +201,15 @@ function classify(event: LogbookEvent, entity: Entity | undefined, options: Acti
   const camera = options.personSensors?.[event.entityId];
   const name = camera ?? entity?.name ?? event.name ?? event.entityId;
   const said = (kind: ActivityKind, icon: ActivityIcon, key: MessageKey, values: MessageValues = {}) => ({ kind, icon, sentence: msg(key, { name, ...values }) });
-  // Home Assistant's message is used only for events that are not state changes; the curated panel never shows them.
-  if (state === undefined) return said("message", "activity", "{name} {message}", { message: event.message ?? "" });
-  const label = (value: string) => entity ? entityStateLabel({ ...entity, state: value, stateLabel: value === entity.state ? entity.stateLabel : undefined }, options.language) : humanizeState(value);
+  // Events that are not state changes; the curated panel never shows them. Home Assistant words them in English only, so
+  // an automation's runs and a script's starts get the dashboard's words and only other messages are copied.
+  if (state === undefined) {
+    if (domain === "automation" && /^triggered\b/.test(event.message ?? "")) return said("message", "activity", "{name} was triggered");
+    if (domain === "script" && event.message === "started") return said("message", "activity", "{name} started");
+    return said("message", "activity", "{name} {message}", { message: event.message ?? "" });
+  }
+  const binary = state === "on" || state === "off";
+  const label = (value: string) => entity ? entityStateLabel(loggedAs(entity, value), options.language) : humanizeState(value);
   const changed = (icon: ActivityIcon = "activity", kind?: ActivityKind) => {
     const text = stateText(entity, state, options);
     return said(kind ?? (transitionStates.has(state) ? "transition" : "changed"), icon, text === undefined ? "{name} changed status" : "{name} changed to {state}", text === undefined ? {} : { state: text });
@@ -197,7 +219,13 @@ function classify(event: LogbookEvent, entity: Entity | undefined, options: Acti
     if (state === "not_home") return said("left-home", "person", "{name} left home");
     return transitionStates.has(state) ? changed("person") : said("arrived", "person", "{name} arrived at {zone}", { zone: state });
   }
-  if (camera !== undefined) return state === "on" ? said("person-detected", "camera", "Person at {name}") : changed("camera", state === "off" ? "clear" : undefined);
+  if (camera !== undefined && state === "on") return said("person-detected", "camera", "Person at {name}");
+  const sensing = camera !== undefined || domain === "binary_sensor" && sensedClasses.has(cls);
+  if (sensing && binary) {
+    const parts = whatAndWhere(entity, camera), icon = camera === undefined ? "activity" : "camera";
+    if (parts) return state === "on" ? said("detected", icon, "{what} detected at {where}", parts) : said("clear", icon, "{what} no longer at {where}", parts);
+  }
+  if (camera !== undefined) return changed("camera", state === "off" ? "clear" : undefined);
   if (domain === "binary_sensor" && openingClasses.has(cls) || domain === "cover") {
     const icon = cls === "garage_door" || cls === "garage" ? "garage" : cls === "window" ? "window" : "door";
     if (domain === "binary_sensor" ? state === "on" : state === "open") return said("opened", icon, "{name} opened");
@@ -230,9 +258,28 @@ function classify(event: LogbookEvent, entity: Entity | undefined, options: Acti
   }
   // Buttons and scenes report when they were last used.
   if (["button", "input_button", "scene"].includes(domain) && isoMoment.test(state)) return domain === "scene" ? said("event", "activity", "{name} was activated") : said("pressed", "activity", "{name} was pressed");
+  // A sensor or an update reports a state rather than being switched, and the word for that state says what it means
+  // ("Plugged in", "Unlocked", "Problem", "Update available").
+  if (entity && (domain === "binary_sensor" || domain === "update") && binary) return said(state === "on" ? "on" : sensing ? "clear" : "off", "activity", "{name}: {state}", { state: label(state) });
   if (state === "on") return said("on", "power", "{name} turned on");
   if (state === "off") return said("off", "power", "{name} turned off");
   return changed();
+}
+
+// These icons say nothing about what kind of thing changed.
+const genericIcons = new Set<ActivityIcon>(["activity", "power"]);
+
+/**
+ * What a sentence leaves unsaid about its source, from the registries: Home Assistant's word for the kind of thing when neither
+ * the icon nor a name of its own tells ("Living room" is a speaker), its device, and its area (four lights are named "Ceiling light").
+ */
+function sourceContext(entity: Entity, icon: ActivityIcon, sentence: Message, areas: ReadonlyMap<string, string>) {
+  const said = typeof sentence === "string" ? [sentence] : Object.values(sentence.values ?? {}).filter(value => typeof value === "string");
+  const context: string[] = [];
+  for (const part of [genericIcons.has(icon) && !whatAndWhere(entity) ? entity.kindLabel : undefined, entity.device?.name_by_user || entity.device?.name, areas.get(entity.areaId)]) {
+    if (part?.trim() && ![...said, ...context].some(text => text.toLowerCase().includes(part.trim().toLowerCase()))) context.push(part.trim());
+  }
+  return context.join(" · ") || undefined;
 }
 
 function activityGroup(entity: Entity | undefined, entityId: string, kind: ActivityKind): ActivityGroup {
@@ -249,6 +296,7 @@ export function curateActivity(events: LogbookEvent[], entities: Entity[], optio
   const curated = options.mode === "curated";
   const sources = curated ? new Set(curatedActivityEntityIds(entities, options)) : undefined;
   const hidden = new Set(options.hidden ?? []);
+  const areas = new Map((options.areas ?? []).filter(area => area.id !== "unassigned").map(area => [area.id, area.name]));
   const sorted = [...events].sort((a, b) => b.when - a.when);
   // A curated row needs a real change: a settled state that differs from the entity's last settled one. Transitions do
   // not settle anything, so "off → unavailable → off" and "closed → opening → closed" are no change. A recovery after
@@ -280,7 +328,7 @@ export function curateActivity(events: LogbookEvent[], entities: Entity[], optio
     const chain = curated ? chains.get(event.entityId) : undefined;
     if (chain && chain.when - event.when <= collapseMs) { chain.item.count++; chain.when = event.when; continue; }
     const item: ActivityItem = { id: eventKey(event), entityId: event.entityId, when: event.when, kind, icon, group: activityGroup(entity, event.entityId, kind),
-      areaId: entity?.areaId, sentence, path: entity ? entityDetailPath(entity) : undefined, count: 1 };
+      areaId: entity?.areaId, sentence, path: entity ? entityDetailPath(entity) : undefined, count: 1, context: entity && sourceContext(entity, icon, sentence, areas) };
     chains.set(event.entityId, { item, when: event.when });
     items.push(item);
   }

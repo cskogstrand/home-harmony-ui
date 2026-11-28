@@ -24,6 +24,7 @@ export function ActivityRow({ item, now, clock = false, fillExtra = false }: { i
     <Icon size={20} aria-hidden="true" />
     <span className="activity-sentence">
       {item.path ? <Link to={item.path}>{sentence}</Link> : sentence}
+      {item.context && <small>{item.context}</small>}
       {item.count > 1 && <small>{t("{count} changes", { count: item.count })}</small>}
     </span>
     <time dateTime={new Date(item.when).toISOString()} title={new Intl.DateTimeFormat(locale, { timeZone, dateStyle: "medium", timeStyle: "short" }).format(item.when)}>{time}</time>
@@ -37,7 +38,7 @@ export function ActivityRow({ item, now, clock = false, fillExtra = false }: { i
  */
 export function RecentActivity({ placement = "smartHome", fill }: { placement?: "smartHome" | "today"; fill?: number }) {
   const { t, language } = useI18n();
-  const { entities } = useApp().currentHome;
+  const { entities, areas } = useApp().currentHome;
   const { activity, now } = useFamily();
   const personSensors = useActivityPersonSensors();
   const entityIds = curatedActivityEntityIds(entities, { ...activity, personSensors });
@@ -47,7 +48,7 @@ export function RecentActivity({ placement = "smartHome", fill }: { placement?: 
   const panel = useRef<HTMLElement>(null);
   useFillRows(panel, fill);
   if (!visible) return null;
-  const items = curateActivity(feed.events, entities, { mode: "curated", language, people: activity.people, sources: activity.sources, hidden: activity.hidden, personSensors,
+  const items = curateActivity(feed.events, entities, { mode: "curated", language, people: activity.people, sources: activity.sources, hidden: activity.hidden, personSensors, areas,
     since: now.getTime() - 86400000, limit: fill === undefined ? RECENT_ACTIVITY_LIMIT : FILL_ROW_CAP });
   const empty = !entityIds.length ? <p className="empty-note">{t("No activity sources are selected.")} <Link className="text-link" to="/settings/activity?panel=recent">{t("Choose sources")}</Link></p>
     : feed.status === "loading" ? <p className="empty-note" role="status">{t("Loading activity…")}</p>

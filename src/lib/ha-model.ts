@@ -22,7 +22,8 @@ export const available = (entity: Entity) => !(["unavailable", "missing"].includ
 export const isTemperatureEntity = (entity: Entity) => ["sensor", "number", "input_number"].includes(entity.domain)
   && (entity.attributes.device_class === "temperature" || ["°C", "°F", "K"].includes(String(entity.attributes.unit_of_measurement)));
 export const feature = (entity: Entity, flag: number) => ((numberValue(entity.attributes.supported_features) ?? 0) & flag) !== 0;
-export const humanizeState = (value: string) => value.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+// A value that already has capitals was written for people ("eBrand PLA+") and keeps its own.
+export const humanizeState = (value: string) => value.replace(/_/g, " ").replace(/^./, c => /[A-Z]/.test(value) ? c : c.toUpperCase());
 // HA interprets these wall-clock times in its configured timezone, not the browser's.
 const calendarTime = z.string().datetime({ local: true, precision: 0 }).regex(/T\d{2}:\d{2}:\d{2}$/);
 const newCalendarEventDetails = z.object({
@@ -66,7 +67,9 @@ export function entityStateLabel(entity: Entity, language: Language = "en") {
       safety: ["Safe", "Unsafe"], problem: ["OK", "Problem"], battery: ["OK", "Low battery"],
       connectivity: ["Disconnected", "Connected"], plug: ["Unplugged", "Plugged in"], lock: ["Locked", "Unlocked"],
     };
-    return message((labels[String(entity.attributes.device_class)] ?? ["Off", "On"])[entity.state === "on" ? 1 : 0]);
+    const own = labels[String(entity.attributes.device_class)], on = entity.state === "on" ? 1 : 0;
+    // Home Assistant's label covers the classes the app has no words of its own for, such as running or charging.
+    return own ? message(own[on]) : entity.stateLabel ?? message(["Off", "On"][on]);
   }
   if (entity.domain === "automation") return message(entity.state === "on" ? "Enabled" : "Disabled");
   if (entity.state === "open") return message("state.open");
@@ -208,12 +211,32 @@ function translatedName(name: string, entry: EntityRegistryEntry | undefined, do
   if (composed) return prefix + composed;
   return !named || !className || classShared || named.implied ? name : prefix + className;
 }
-// The integration's label for this entity's translation_key comes first, then the domain's shared state labels.
-function translatedState(state: EntityStates[string] | undefined, entry: EntityRegistryEntry | undefined, domain: string, translations: HaTranslations) {
-  if (!state?.state) return;
-  return (entry?.translation_key && translations[`component.${entry.platform}.entity.${domain}.${entry.translation_key}.state.${state.state}`])
-    || translations[`component.${domain}.entity_component.${String(state.attributes.device_class ?? "_")}.state.${state.state}`]
-    || translations[`component.${domain}.entity_component._.state.${state.state}`] || undefined;
+// Home Assistant's state labels by catalogue entry ("component.<platform>.entity.<domain>.<translation_key>"), each a state → label map.
+const sharedStates = new WeakMap<HaTranslations, Map<string, Record<string, string>>>();
+function statesByEntry(translations: HaTranslations) {
+  let states = sharedStates.get(translations);
+  if (!states) {
+    states = new Map();
+    for (const [key, value] of Object.entries(translations)) {
+      const match = /^(.+)\.state\.([^.]+)$/.exec(key);
+      if (!match) continue;
+      if (!states.has(match[1])) states.set(match[1], {});
+      states.get(match[1])![match[2]] = value;
+    }
+    sharedStates.set(translations, states);
+  }
+  return states;
+}
+// The integration's labels for this entity's translation_key come first, then its device class's, then the domain's shared ones.
+function translatedStates(deviceClass: unknown, entry: EntityRegistryEntry | undefined, domain: string, translations: HaTranslations) {
+  const states = statesByEntry(translations);
+  const keys = [...new Set([`component.${domain}.entity_component._`, `component.${domain}.entity_component.${String(deviceClass ?? "_")}`,
+    ...(entry?.translation_key ? [`component.${entry.platform}.entity.${domain}.${entry.translation_key}`] : [])])].filter(key => states.has(key));
+  if (keys.length < 2) return states.get(keys[0]);
+  // Merged once per combination, so entities of one kind share the result.
+  const merged = keys.join("|");
+  if (!states.has(merged)) states.set(merged, Object.assign({}, ...keys.map(key => states.get(key))));
+  return states.get(merged);
 }
 
 // A caller that reuses entities keeps the cache local to one instance, registry snapshot and translation set.
@@ -246,11 +269,13 @@ export function mapHome(states: EntityStates, registries: Registries, instance: 
       const name = translatedName(entry?.name || state?.attributes.friendly_name || entry?.original_name || humanizeState(id.slice(id.indexOf(".") + 1)), entry, domain, translations, state?.attributes.device_class,
         (classCounts.get(`${entry?.device_id}|${String(state?.attributes.device_class)}`) ?? 0) > 1);
       const deviceLabel = (device?.name_by_user || device?.name)?.trim();
+      const stateLabels = translatedStates(state?.attributes.device_class, entry, domain, translations);
       entity = {
         entityId: id, preferenceId: `${instance}|${id.startsWith("person.") ? id : entry?.id ?? id}`, domain,
         // Home Assistant prefixes the device name, so an entity named after its device reads "Hong Hong".
         name: deviceLabel && name.replace(/\s+/g, " ").trim() === `${deviceLabel} ${deviceLabel}` ? deviceLabel : name,
-        state: state?.state ?? "missing", stateLabel: translatedState(state, entry, domain, translations),
+        state: state?.state ?? "missing", stateLabel: state?.state ? stateLabels?.[state.state] : undefined, stateLabels,
+        kindLabel: translations[`component.${domain}.entity_component.${String(state?.attributes.device_class ?? "_")}.name`] || translations[`component.${domain}.entity_component._.name`] || undefined,
         displayPrecision: numberValue(entry?.options?.sensor?.display_precision) ?? numberValue(entry?.options?.sensor?.suggested_display_precision), attributes: state?.attributes ?? {}, areaId, device, category: entry?.entity_category, integration: entry?.platform,
         registryName: entry?.translation_key || entry?.original_name || undefined, uniqueId: entry?.unique_id,
         lastChanged: state?.last_changed, lastUpdated: state?.last_updated,
