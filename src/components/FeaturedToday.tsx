@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { PlannerCardBackdrop } from "@/components/CardArtwork";
 import { PanelTitle } from "@/components/PanelTitle";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useApp } from "@/contexts/AppContext";
 import { useFamily } from "@/contexts/FamilyContext";
 import { useI18n } from "@/hooks/use-i18n";
 import { featuredImageSource, featuredLines } from "@/lib/featured";
 import { todaySectionIcons } from "@/lib/today-sections";
+import "./devices/device-cards.css";
 import "./featured-today.css";
 
 /** Today's pick: the owner's own title, an optional picture and lines built from Home Assistant entities and free text. */
@@ -27,7 +29,16 @@ export function FeaturedToday() {
     <div className="panel-heading"><PanelTitle artwork="featured" icon={options.icon ?? todaySectionIcons.featured}>{title}</PanelTitle></div>
     {!configured ? <p className="text-muted-foreground">{t("Choose entities and lines for this card in Customize Today.")}</p>
       : <div className="featured-today-body" data-image={!!image || undefined}>
-        {image && <img className="featured-today-image" data-crop={options.cropImage || undefined} src={image} alt="" decoding="async" onError={() => setFailed(image)} />}
+        {/* Like camera and person pictures, the picture opens full size in the shared media viewer. */}
+        {image && <Dialog>
+          <DialogTrigger className="featured-today-open" aria-label={t("Expand {name}", { name: title })}>
+            <img className="featured-today-image" data-crop={options.cropImage || undefined} src={image} alt="" decoding="async" onError={() => setFailed(image)} />
+          </DialogTrigger>
+          <DialogContent className="smart-media-dialog" aria-describedby={undefined}>
+            <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+            <div className="smart-entity-media"><img src={image} alt={title} decoding="async" /></div>
+          </DialogContent>
+        </Dialog>}
         <dl className="featured-today-lines">{lines.map((line, index) => line.label
           ? <div key={line.id}><dt>{line.label}</dt><dd>{line.value}</dd></div>
           // Only an unlabelled first line leads; later unlabelled lines read as quiet detail.

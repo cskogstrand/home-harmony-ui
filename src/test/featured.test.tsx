@@ -59,6 +59,11 @@ it("shows the owner's title, icon, picture and lines on Today, and hides when no
   // Only the unlabelled first line leads; a later unlabelled line reads as detail.
   expect(screen.getByText("Winter Fizz").parentElement).toHaveAttribute("data-lead");
   expect(screen.getByText("With sugar · Sweet").parentElement).not.toHaveAttribute("data-lead");
+  // The picture opens full size, like camera and person pictures.
+  fireEvent.click(screen.getByRole("button", { name: "Expand Pick of the day" }));
+  const viewer = screen.getByRole("dialog", { name: "Pick of the day" });
+  expect(viewer).toHaveClass("smart-media-dialog");
+  expect(viewer.querySelector("img")).toHaveAttribute("src", expect.stringContaining("/api/image_proxy/image.example_pick"));
   cleanup();
   const { container } = view({ ...options, imageEntity: "", fields: options.fields.filter(field => field.id === "offline") }, <FeaturedToday />);
   expect(container).toBeEmptyDOMElement();

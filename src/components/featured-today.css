@@ -4,6 +4,8 @@
 .featured-today-body { display: grid; gap: 1rem; align-items: center; }
 .featured-today-body[data-image] { grid-template-columns: auto minmax(0, 1fr); }
 .featured-today-image { width: 8rem; height: 8rem; object-fit: contain; border-radius: var(--radius-row); background: hsl(var(--secondary)); }
+.featured-today-open { display: grid; place-items: center; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-row); background: none; cursor: zoom-in; }
+.featured-today-open:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 /* Crop the frame to the picture: the height sets the size and the width follows the picture, so a portrait picture has no empty bands. */
 .featured-today-image[data-crop] { width: auto; max-width: 40cqi; background: none; }
 .featured-today-lines { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
