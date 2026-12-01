@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { MemberColorPicker } from "@/components/MemberColorPicker";
-import { ShoppingListIconPicker } from "@/components/ShoppingListIcon";
+import { CalendarIconPicker, ShoppingListIconPicker } from "@/components/ShoppingListIcon";
 import { TimetableAdministration } from "@/components/TimetableAdministration";
 import { EntityPicker } from "@/components/EntityPicker";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,7 +39,7 @@ function ShoppingShortcuts({ items, save }: { items: string[]; save: (items: str
 export default function HomeSettings({ section, guided = false }: { guided?: boolean; section: "connection" | "people" | "timetables" | "calendars" | "lists" | "weather" }) {
   const { t, message } = useI18n();
   const { haUrl, connect, disconnect, connectionStatus, connectionError, currentHome, currentUser, metadataWarnings, homeOnline } = useApp();
-  const { allMembers: members, memberName, moveMember, compareMembers, isMemberVisible, setMemberVisible, hasTimetable, setTimetableEnabled, calendarMembers, setCalendarMember, wasteCalendarEntity, todoLists, setTodoList, setTodoListDisplay, weatherEntity, setWeatherEntity, weatherTemperatureEntity, setWeatherTemperatureEntity, weatherPlacement, setWeatherPlacement } = useFamily();
+  const { allMembers: members, memberName, moveMember, compareMembers, isMemberVisible, setMemberVisible, hasTimetable, setTimetableEnabled, calendarMembers, setCalendarMember, calendarIcons, setCalendarIcon, wasteCalendarEntity, todoLists, setTodoList, setTodoListDisplay, weatherEntity, setWeatherEntity, weatherTemperatureEntity, setWeatherTemperatureEntity, weatherPlacement, setWeatherPlacement } = useFamily();
   const shared = useSharedConfiguration();
   const sharedUnavailable = !shared?.state.loaded || !!shared.state.error;
   const assignmentsDisabled = !homeOnline || sharedUnavailable;
@@ -180,7 +180,8 @@ export default function HomeSettings({ section, guided = false }: { guided?: boo
         return <div key={person.id} role="group" aria-label={person.name} className="settings-card flex flex-wrap items-center gap-3">
           <PanelTitle as="h3" icon={Users} className="w-full">{person.name}</PanelTitle>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            {selected.map(calendar => <span key={calendar.preferenceId} className="inline-flex max-w-full items-center gap-1 rounded-full bg-secondary py-1 pl-3 pr-1 text-sm">
+            {selected.map(calendar => <span key={calendar.preferenceId} className={`inline-flex max-w-full items-center gap-1 rounded-full bg-secondary py-1 pr-1 text-sm ${guided ? "pl-3" : "pl-1"}`}>
+              {!guided && <CalendarIconPicker calendar={calendar.name} value={calendarIcons[calendar.preferenceId]} disabled={sharedUnavailable} onChange={icon => setCalendarIcon(calendar.preferenceId, icon)} />}
               <span className="min-w-0 break-words">{calendar.name}</span>
               <Button type="button" variant="ghost" size="icon" className="shrink-0" disabled={assignmentsDisabled} aria-label={t("Remove {value1} from {value2}", { value1: calendar.name, value2: memberMessage(person.id) })} onClick={() => changeCalendar(calendar.preferenceId, "")}><X aria-hidden="true" /></Button>
             </span>)}

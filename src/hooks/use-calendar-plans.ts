@@ -13,7 +13,7 @@ const noLocalEvents: FamilyEvent[] = [];
 export function useCalendarPlans(start: string, end: string) {
   const { t } = useI18n();
   const { currentHome, homeOnline, haUrl, watchCalendarEvents } = useApp();
-  const { events, calendarMembers, members, compareMembers, isMemberVisible, wasteCalendarEntity } = useFamily();
+  const { events, calendarMembers, calendarIcons, members, compareMembers, isMemberVisible, wasteCalendarEntity } = useFamily();
   const localEvents = useMemo(() => events.length ? events.filter(event => isMemberVisible(event.member)) : noLocalEvents, [events, isMemberVisible]);
   const [refresh, setRefresh] = useState(0);
   const todos = useCalendarTodos(start, end, refresh);
@@ -49,15 +49,17 @@ export function useCalendarPlans(start: string, end: string) {
   }, [homeOnline, calendarIds, requestKey, start, end, currentHome.timeZone, watchCalendarEvents, refresh]);
   // mapHome recreates entity objects on sensor updates, so key the selection by its assignments.
   const assignmentKey = JSON.stringify(Object.fromEntries(selected.map(({ entityId, preferenceId }) =>
-    [entityId, { member: calendarMembers[preferenceId], waste: preferenceId === wasteCalendarEntity }])));
+    [entityId, { member: calendarMembers[preferenceId], waste: preferenceId === wasteCalendarEntity, icon: calendarIcons[preferenceId] }])));
   const remote = useMemo(() => {
     if (result.key !== requestKey) return [];
-    const assignments: Record<string, { member: string; waste: boolean }> = JSON.parse(assignmentKey);
+    const assignments: Record<string, { member: string; waste: boolean; icon?: FamilyEvent["icon"] }> = JSON.parse(assignmentKey);
     return result.events.flatMap(({ event, calendar }, index) => {
       const assignment = assignments[calendar];
       if (!assignment) return [];
-      const expand = assignment.waste ? wasteCalendarPlans : calendarPlans;
-      return expand(event, calendar, assignment.member, start, end, currentHome.timeZone, index);
+      // Waste pickups keep their own fraction icons.
+      if (assignment.waste) return wasteCalendarPlans(event, calendar, assignment.member, start, end, currentHome.timeZone, index);
+      const plans = calendarPlans(event, calendar, assignment.member, start, end, currentHome.timeZone, index);
+      return assignment.icon ? plans.map(plan => ({ ...plan, icon: assignment.icon })) : plans;
     });
   }, [result, requestKey, assignmentKey, start, end, currentHome.timeZone]);
   const plans = useMemo(() => sortEvents([...localEvents, ...remote, ...todos.events]), [localEvents, remote, todos.events]);

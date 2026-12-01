@@ -1,18 +1,26 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
-  Apple, Baby, Backpack, Beef, Bike, Boxes, Cable, Cake, Candy, CarFront, Carrot, Check, ChefHat, Coffee,
+  Apple, Baby, Backpack, Ban, Beef, Bike, Boxes, Cable, Cake, Candy, CarFront, Carrot, Check, ChefHat, Coffee,
   Croissant, CupSoda, Fish, Flag, Flame, Flower2, Gamepad2, Ghost, Gift, Guitar, Hammer, Heart,
   House, Luggage, Milk, MountainSnow, NotebookPen, PaintRoller, Palette, PartyPopper, PawPrint, Pill,
-  Rabbit, Sailboat, Sandwich, Scissors, Shirt, ShoppingBasket, Shovel, Sofa, Sparkles, SprayCan,
-  Sprout, Tent, TreePine, Trees, Volleyball,
+  Rabbit, Sailboat, Sandwich, Scissors, Shirt, ShoppingBasket, Shovel, SmilePlus, Sofa, Sparkles, SprayCan,
+  Sprout, Tent, TreePine, Trees, Volleyball, createLucideIcon, type LucideProps,
 } from "lucide-react";
-import { shoppingListIcons, type TodoDisplay } from "../../shared/configuration";
+import { shoppingListIcons, type PlannerIcon as IconName } from "../../shared/configuration";
 import { useI18n } from "@/hooks/use-i18n";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Input } from "./ui/input";
 
-type IconName = NonNullable<TodoDisplay["shoppingIcon"]>;
+// Lucide has no soda bottle: a labeled bottle beside a snowflake, on Lucide's 24px grid.
+const ChristmasSoda = createLucideIcon("ChristmasSoda", [
+  ["path", { d: "M8 2h3", key: "cap" }],
+  ["path", { d: "M8 2v4c0 2.5-3 3.5-3 7v7a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-7c0-3.5-3-4.5-3-7V2", key: "bottle" }],
+  ["path", { d: "M5 15h9", key: "label" }],
+  ["path", { d: "M19 2.5v5", key: "flake-1" }],
+  ["path", { d: "m16.8 3.8 4.4 2.4", key: "flake-2" }],
+  ["path", { d: "m21.2 3.8-4.4 2.4", key: "flake-3" }],
+]);
 const icons = {
   basket: [ShoppingBasket, "Shopping basket", "Everyday shopping"],
   groceries: [Apple, "Groceries", "Everyday shopping"],
@@ -23,6 +31,7 @@ const icons = {
   pets: [PawPrint, "Pet supplies", "Everyday shopping"],
   baby: [Baby, "Baby supplies", "Everyday shopping"],
   christmas: [TreePine, "Christmas tree", "Holidays and celebrations"],
+  "christmas-soda": [ChristmasSoda, "Christmas soda", "Holidays and celebrations"],
   gifts: [Gift, "Gifts", "Holidays and celebrations"],
   easter: [Rabbit, "Easter", "Holidays and celebrations"],
   birthday: [Cake, "Birthday", "Holidays and celebrations"],
@@ -72,30 +81,57 @@ export function ShoppingListAvatar({ icon = "basket", small = false }: { icon?: 
   return <span className={`member-avatar shopping-avatar${small ? " small" : ""}`} aria-hidden="true"><Icon /></span>;
 }
 
+/** A calendar's or list's chosen glyph; callers decide whether it is decorative. */
+export function PlannerIcon({ icon, ...props }: { icon: IconName } & LucideProps) {
+  const [Icon] = icons[icon];
+  return <Icon {...props} />;
+}
+
 export function ShoppingListIconPicker({ list, value = "basket", disabled, onChange }: {
   list: string; value?: IconName; disabled: boolean; onChange: (icon: IconName) => boolean;
 }) {
   const { t } = useI18n();
+  const heading = t("Choose list icon for {list}", { list });
+  return <IconPickerDialog heading={heading} value={value} disabled={disabled} onChange={onChange}>
+    <Button type="button" variant="outline" disabled={disabled} aria-label={heading}>
+      <PlannerIcon icon={value} aria-hidden="true" />{t("Choose list icon")}
+    </Button>
+  </IconPickerDialog>;
+}
+
+/** Icon-only trigger for a calendar chip; choosing No icon clears the marker from the calendar's events. */
+export function CalendarIconPicker({ calendar, value, disabled, onChange }: {
+  calendar: string; value?: IconName; disabled: boolean; onChange: (icon?: IconName) => boolean;
+}) {
+  const { t } = useI18n();
+  const heading = t("Choose icon for {calendar}", { calendar });
+  return <IconPickerDialog heading={heading} value={value} disabled={disabled} onChange={onChange} clearable>
+    <Button type="button" variant="ghost" size="icon" className="shrink-0" disabled={disabled} aria-label={heading}>
+      {value ? <PlannerIcon icon={value} aria-hidden="true" /> : <SmilePlus aria-hidden="true" />}
+    </Button>
+  </IconPickerDialog>;
+}
+
+function IconPickerDialog({ heading, value, disabled, clearable = false, onChange, children }: {
+  heading: string; value?: IconName; disabled: boolean; clearable?: boolean; onChange: (icon?: IconName) => boolean; children: ReactNode;
+}) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
-  const [SelectedIcon, selectedLabel] = icons[value];
-  const heading = t("Choose list icon for {list}", { list });
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button type="button" variant="outline" disabled={disabled} aria-label={heading}>
-      <SelectedIcon aria-hidden="true" />{t("Choose list icon")}
-    </Button></DialogTrigger>
+    <DialogTrigger asChild>{children}</DialogTrigger>
     <DialogContent className="h-[min(85dvh,46rem)] max-w-2xl grid-rows-[auto_auto_minmax(0,1fr)]" onOpenAutoFocus={event => {
       event.preventDefault(); title.current?.focus();
     }}>
       <DialogHeader><DialogTitle ref={title} tabIndex={-1}>{heading}</DialogTitle>
-        <DialogDescription>{t("Selected icon: {name}", { name: t(selectedLabel) })}</DialogDescription>
+        <DialogDescription>{value ? t("Selected icon: {name}", { name: t(icons[value][1]) }) : t("No icon selected")}</DialogDescription>
       </DialogHeader>
-      <ShoppingIconOptions value={value} disabled={disabled} onSelect={id => { if (onChange(id)) setOpen(false); }} />
+      <ShoppingIconOptions value={value} disabled={disabled} clearable={clearable} onSelect={id => { if (onChange(id)) setOpen(false); }} />
     </DialogContent>
   </Dialog>;
 }
 
-function ShoppingIconOptions({ value, disabled, onSelect }: { value: IconName; disabled: boolean; onSelect: (id: IconName) => void }) {
+function ShoppingIconOptions({ value, disabled, clearable, onSelect }: { value?: IconName; disabled: boolean; clearable: boolean; onSelect: (id?: IconName) => void }) {
   const { t, locale } = useI18n();
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase(locale);
@@ -103,6 +139,9 @@ function ShoppingIconOptions({ value, disabled, onSelect }: { value: IconName; d
   return <>
     <Input type="search" aria-label={t("Search icons")} placeholder={t("Search icons")} value={search} onChange={event => setSearch(event.target.value)} />
     <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-1">
+      {clearable && !query && <Button type="button" variant={value ? "outline" : "default"} disabled={disabled} aria-pressed={!value} onClick={() => onSelect()}>
+        <Ban aria-hidden="true" />{t("No icon")}
+      </Button>}
       {categories.map(category => {
         const options = matches.filter(id => icons[id][2] === category);
         return options.length > 0 && <fieldset key={category} disabled={disabled} className="min-w-0">

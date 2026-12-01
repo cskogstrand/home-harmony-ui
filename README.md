@@ -8,7 +8,7 @@
 
 ## At a glance
 
-- **Plan together** — a family calendar, daily tasks, family tasks filtered by person avatar, and shared shopping lists with individual icons.
+- **Plan together** — a family calendar with an optional icon per calendar, daily tasks, family tasks filtered by person avatar, and shared shopping lists with individual icons.
 - **Keep school close** — PDF timetables or Home Assistant calendars, with iPhone uploads. Enable **Homework** under **Customize Today** to see unfinished homework due by today or tomorrow. These two periods include overdue work. A separate switch includes undated homework by default. Check it off on the board or choose a shortcut to Lists or School.
 - **Control your home** — lights, climate, scenes and other Home Assistant devices.
 - **Ask the house** — type a question or command for Home Assistant Assist from the header, such as “Which lights are on?”, and read the answer. Turn it on under **Settings → Screen and alerts → Assist**; what Assist may control is set in Home Assistant.
@@ -38,7 +38,7 @@ Under **Artwork**, choose from eleven wall backgrounds. Fjord Morning, Winter Ga
 
 Under **Card artwork**, turn on a corner illustration and matching heading icon for individual planner types, such as Homework or Calendar. Expand **Smart home cards** to select individual configured cards, even when two use the same device. Card illustrations work with any wall background, including No artwork. All artwork follows your palette and light or dark mode, syncs across screens and is included in configuration backups.
 
-Unfinished to-dos with due dates appear under their assigned person in the month, week and day calendars, including Today’s calendar previews. A small task icon distinguishes them from calendar events. Date-only deadlines appear as all-day items; timed deadlines use the home’s time zone. Choose **Open to-do list** in a dated task to open its assigned list. The calendar excludes completed tasks, undated tasks and shopping items.
+Unfinished to-dos with due dates appear under their assigned person in the month, week and day calendars, including Today’s calendar previews. A small task icon distinguishes them from calendar events; plans from a calendar with its own icon carry that icon instead. Date-only deadlines appear as all-day items; timed deadlines use the home’s time zone. Choose **Open to-do list** in a dated task to open its assigned list. The calendar excludes completed tasks, undated tasks and shopping items.
 
 Calendar and Everyone’s day keep their last loaded plans during background refreshes and temporary connection failures. Today, Calendar and School reuse their calendar calculations when unrelated Home Assistant sensors update. The weekly grids on Today and Calendar also skip rendering for those updates, including while either page is in the background. Loading text is reserved for the first fetch; connection errors still appear. Changing the selected home, calendar sources or date range clears unrelated cached calendar data. This cache lives only in memory.
 

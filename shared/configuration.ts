@@ -78,11 +78,12 @@ export const smartHomeSchema = z.object({
 }).strip();
 export const shoppingListIcons = [
   "basket", "groceries", "household", "hardware", "clothing", "pharmacy", "pets", "baby",
-  "christmas", "gifts", "easter", "birthday", "party", "new-year", "constitution-day", "halloween", "valentine",
+  "christmas", "christmas-soda", "gifts", "easter", "birthday", "party", "new-year", "constitution-day", "halloween", "valentine",
   "baking", "bakery", "vegetables", "seafood", "meat", "dairy", "coffee", "drinks", "sweets", "barbecue", "picnic",
   "garden", "plants", "flowers", "renovation", "furniture", "cleaning", "electronics", "moving", "car",
   "cabin", "camping", "travel", "hiking", "boating", "cycling", "winter-sports", "sports", "crafts", "sewing", "school", "gaming", "music",
 ] as const;
+export type PlannerIcon = typeof shoppingListIcons[number];
 export const todoDisplaySchema = z.object({
   quickItems: z.array(z.string().trim().min(1).max(120)).max(30)
     .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length).optional(),
@@ -204,6 +205,8 @@ const plannerObjectSchema = z.object({
   weatherTemperatureEntity: z.union([memberSchema, z.literal("")]).default(""),
   weatherPlacement: z.object({ today: z.boolean().default(true), header: z.boolean().default(false) }).strict().prefault({}),
   calendarMembers: settingsRecord(keySchema, memberSchema).default({}),
+  // Optional marker on a calendar's events, from the shopping list icon set. Kept when a calendar is unlinked, so re-adding restores it.
+  calendarIcons: settingsRecord(keySchema, z.enum(shoppingListIcons)).default({}),
   todoLists: settingsRecord(keySchema, z.object({ kind: z.enum(["daily", "shopping", "tasks", "homework"]), member: memberSchema, display: todoDisplaySchema.optional() }).strict()).default({}),
 }).strict();
 function preserveCameraNotifications(planner: z.infer<typeof plannerObjectSchema>): z.input<typeof plannerObjectSchema> {

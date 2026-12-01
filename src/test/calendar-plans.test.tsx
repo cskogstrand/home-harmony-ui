@@ -8,7 +8,7 @@ import type { CalendarEvent } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({ app: { currentHome: null, homeOnline: true, haUrl: "http://ha.example", watchCalendarEvents: vi.fn() }, family: {
   members: [{ id: "example" }], calendarMembers: { "home|calendar.example": "example", "home|calendar.other": "example" }, events: [],
-  wasteCalendarEntity: "",
+  wasteCalendarEntity: "", calendarIcons: {} as Record<string, string>,
   compareMembers: () => 0, isMemberVisible: () => true,
 } }));
 vi.mock("@/contexts/AppContext", () => ({ useApp: () => mocks.app }));
@@ -20,7 +20,7 @@ const receive = (call: number, events: CalendarEvent[] | null) => act(() => mock
 beforeEach(() => {
   mocks.family.members = [{ id: "example" }];
   mocks.family.calendarMembers = { "home|calendar.example": "example", "home|calendar.other": "example" };
-  mocks.family.wasteCalendarEntity = "";
+  mocks.family.wasteCalendarEntity = ""; mocks.family.calendarIcons = {};
   mocks.app.homeOnline = true; mocks.app.haUrl = "http://ha.example";
   mocks.app.watchCalendarEvents.mockReset();
   mocks.app.currentHome = mapHome(Object.fromEntries(["example", "other"].map(id => [`calendar.${id}`, state(`calendar.${id}`, "off")])), emptyRegistries, "home");
@@ -41,6 +41,18 @@ it("reuses loaded plans when unrelated sensor updates rebuild the home model", (
   expect(mocks.app.watchCalendarEvents).toHaveBeenCalledTimes(2);
   receive(0, [event("Updated")]);
   expect(result.current.events[0].title).toBe("Updated");
+});
+
+it("marks a calendar's plans with its chosen icon, leaving other calendars and waste pickups unmarked", () => {
+  mocks.family.calendarIcons = { "home|calendar.example": "christmas-soda" };
+  const { result, rerender } = renderHook(() => useCalendarPlans("2026-10-29", "2026-10-30"));
+  receive(0, [event("Marked")]); receive(1, [event("Plain")]);
+  const icons = () => Object.fromEntries(result.current.events.map(plan => [plan.title, plan.icon]));
+  expect(icons()).toEqual({ Marked: "christmas-soda", Plain: undefined });
+  mocks.family.wasteCalendarEntity = "home|calendar.example";
+  rerender();
+  expect(result.current.events.find(plan => plan.title === "Marked")).toMatchObject({ wasteCollection: true });
+  expect(icons()).toEqual({ Marked: undefined, Plain: undefined });
 });
 
 it("normalizes only the chosen waste source, follows its person assignment and stops showing hidden or unassigned collections", () => {

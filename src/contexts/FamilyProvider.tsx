@@ -122,6 +122,11 @@ const FamilyStore = memo(function FamilyStore({ children, people, timeZone }: { 
       if (member) calendarMembers[calendar] = member; else delete calendarMembers[calendar];
       return { ...p, calendarMembers };
     }),
+    setCalendarIcon: (calendar, icon) => setPlanner(p => {
+      const calendarIcons = { ...p.calendarIcons };
+      if (icon) calendarIcons[calendar] = icon; else delete calendarIcons[calendar];
+      return { ...p, calendarIcons };
+    }),
     setTodoList: (kind, member, list, previous) => setPlanner(p => {
       const owner = kind === "shopping" ? "everyone" : member;
       const todoLists = Object.fromEntries(Object.entries(p.todoLists).filter(([id, assigned]) => {

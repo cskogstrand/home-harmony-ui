@@ -11,6 +11,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, CalendarDays, CalendarClock, BookOpen, ChevronDown } from "lucide-react";
 import { useFamily, addDays, isWeekend, weekNumber, weekStart, type FamilyEvent, type MemberId } from "@/contexts/FamilyContext";
 import { EventEditor, EventButton, MemberAvatar, SchoolPreview } from "@/components/FamilyPlanner";
+import { PlannerIcon } from "@/components/ShoppingListIcon";
 import { EventDescription } from "@/components/EventDescription";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ListPanel } from "@/components/FamilyLists";
@@ -83,7 +84,7 @@ export default function Dashboard() {
       {next && connectedPlanner && !homeOnline && <p className="page-note">{t("Showing last loaded plans.")}</p>}
       {next ? <><button type="button" className="event-button next-event press-feedback" style={{ "--member": memberColor(next.member) } as React.CSSProperties} onClick={() => openEvent(next)}>
         <div className="next-event-copy">
-          <div className="next-event-title"><h3>{next.title}</h3><Badge variant="secondary" className="next-plan-countdown shrink-0 px-4 py-2 text-sm tabular-nums">{countdown}</Badge></div>
+          <div className="next-event-title"><h3>{next.icon && <PlannerIcon icon={next.icon} className="mr-2 inline size-[1em] align-[-.125em]" aria-hidden="true" />}{next.title}</h3><Badge variant="secondary" className="next-plan-countdown shrink-0 px-4 py-2 text-sm tabular-nums">{countdown}</Badge></div>
           <small>{[next.todo && t("Task"), memberName(next.member), next.location].filter(Boolean).join(" · ")}</small>
         </div>
         <div className="next-event-time"><time>{eventTimeLabel(next)}</time>{daysAway > 1 && <small>{dateLabel(next.date)}</small>}</div>

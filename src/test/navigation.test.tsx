@@ -169,6 +169,34 @@ it.each([
   expect(screen.getByRole("dialog", { name: "Example activity" })).toBeVisible();
 });
 
+it("gives a person's calendar its own icon in settings, clears it again and marks that calendar's plans with it", async () => {
+  app.currentHome = mapHome({ "person.example": state("person.example", "home", { friendly_name: "Example person" }), "calendar.example": state("calendar.example", "off", { friendly_name: "Example calendar" }) }, emptyRegistries, "home");
+  settings.settings.calendarMembers = { "home|calendar.example": "home|person.example" };
+  const today = homeDate(new Date(), app.currentHome.timeZone);
+  app.watchCalendarEvents.mockImplementation((_id, _from, _to, _signal, receive) => receive([{ summary: "Example activity", start: { date: today }, end: { date: addDays(today, 1) } }]));
+  window.history.replaceState(null, "", "/settings/calendars");
+  render(<App />);
+  const trigger = await screen.findByRole("button", { name: "Choose icon for Example calendar" });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  const choose = (name: string) => {
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Choose icon for Example calendar" })).getByRole("button", { name }));
+  };
+  fireEvent.click(trigger);
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "No icon" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  choose("Christmas soda");
+  await waitFor(() => expect(settings.settings.calendarIcons).toEqual({ "home|calendar.example": "christmas-soda" }));
+  expect(trigger.querySelector(".lucide-christmas-soda")).toBeInTheDocument();
+  choose("No icon");
+  await waitFor(() => expect(settings.settings.calendarIcons).toEqual({}));
+  choose("Gifts");
+  await waitFor(() => expect(settings.settings.calendarIcons).toEqual({ "home|calendar.example": "gifts" }));
+  fireEvent.click(screen.getByRole("link", { name: "Today" }));
+  const plan = await within(await screen.findByRole("region", { name: "Everyone’s day" })).findByRole("button", { name: /Example activity/ });
+  expect(plan.querySelector(".lucide-gift")).toBeInTheDocument();
+});
+
 it("formats Home Assistant descriptions in the next plan and calendar dialog with separate links", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-28T10:00:00Z"));

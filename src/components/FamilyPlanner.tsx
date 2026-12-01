@@ -24,6 +24,7 @@ import { memberColorForeground } from "@/lib/member-colors";
 import { EventDescription } from "./EventDescription";
 import { isWasteCollected } from "@/lib/waste-collection";
 import { WasteTypeIcons } from "./WasteCollection";
+import { PlannerIcon } from "./ShoppingListIcon";
 
 export function PageHeading({ context, title, description, children }: { context?: string; title: string; description?: string; children?: ReactNode }) {
   return <header className="page-heading"><div><h1>{title}</h1>{context && <p className="page-context">{context}</p>}{description && <p>{description}</p>}</div>{children}</header>;
@@ -53,7 +54,7 @@ export function EventButton({ event, onClick, showDate = false, showMember = fal
   const dates = span && span.firstDay !== span.lastDay ? `${dateLabel(span.firstDay)} – ${dateLabel(span.lastDay)}` : dateLabel(event.date, { weekday: "short", day: "numeric" });
   const details = [!hideMember && (showMember || !event.location) && memberName(event.member), event.location].filter(Boolean).join(" · ");
   return <button type="button" className={`event-button press-feedback${continuesBefore ? " event-continues-before" : ""}${continuesAfter ? " event-continues-after" : ""}`} style={{ "--member": memberColor(event.member) } as React.CSSProperties} onClick={onClick}>
-    <div className="event-title"><strong>{continuesBefore && <ChevronLeft size={13} aria-hidden="true" />}{event.title || (event.wasteCollection && t("Waste collection"))}{continuesAfter && <ChevronRight size={13} aria-hidden="true" />}</strong>{event.todo && <ListTodo size={16} role="img" aria-label={t("Task")} />}{event.wasteCollection && <WasteTypeIcons title={event.title} size={16} />}</div>
+    <div className="event-title"><strong>{continuesBefore && <ChevronLeft size={13} aria-hidden="true" />}{event.title || (event.wasteCollection && t("Waste collection"))}{continuesAfter && <ChevronRight size={13} aria-hidden="true" />}</strong>{event.icon && <PlannerIcon icon={event.icon} size={16} aria-hidden="true" />}{event.todo && <ListTodo size={16} role="img" aria-label={t("Task")} />}{event.wasteCollection && <WasteTypeIcons title={event.title} size={16} />}</div>
     <div className="event-time"><span className={showDate ? undefined : "sr-only"}>{dates}</span> <time>{event.wasteCollection ? t(isWasteCollected(event.date, today, time) ? "Picked up today" : "Waste collection") : eventTimeLabel(event)}</time></div>
     {details && <small>{details}</small>}
     {continuesBefore && <span className="sr-only">{t("Starts before this week.")}</span>}{continuesAfter && <span className="sr-only">{t("Ends after this week.")}</span>}
