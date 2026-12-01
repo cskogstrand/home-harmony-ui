@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.4
+
+<!-- release-source: ed04e6c671a1054edf96844869882594d9ea7d04 -->
+
+- feat: reorder Today's pick parts and move picture right
+- feat: open Today's pick picture full size
+
 ## 0.11.3
 
 <!-- release-source: ecda74d773c1ae6f8bd23c0bc8de1344af89760b -->
