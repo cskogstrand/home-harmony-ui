@@ -112,7 +112,7 @@ export function CalendarIconPicker({ calendar, value, disabled, onChange }: {
   </IconPickerDialog>;
 }
 
-function IconPickerDialog({ heading, value, disabled, clearable = false, onChange, children }: {
+export function IconPickerDialog({ heading, value, disabled, clearable = false, onChange, children }: {
   heading: string; value?: IconName; disabled: boolean; clearable?: boolean; onChange: (icon?: IconName) => boolean; children: ReactNode;
 }) {
   const { t } = useI18n();

@@ -1,7 +1,7 @@
 import { configuredCard } from "./device-card-fixtures";
 import { chooseEntity } from "./entity-picker-helpers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { Map as LeafletMap, Marker } from "leaflet";
 import App from "@/App";
@@ -2924,4 +2924,36 @@ it("saves Tesla vehicles by device, opens their separate live status and hides s
   fireEvent.click(screen.getByRole("button", { name: "Remove vehicle" }));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove vehicle" }));
   await waitFor(() => expect(settings.settings.vehicles.map(car => car.id)).toEqual(["demo-a"]));
+});
+
+it("keeps Customize Today open over an unsaved Today's pick until the change is discarded", async () => {
+  settings.settings.dashboard.featured = true;
+  render(<App />); await saved();
+  fireEvent.click(screen.getByRole("button", { name: "Customize Today" }));
+  const dialog = screen.getByRole("dialog", { name: "Customize Today" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Card title" }), { target: { value: "Pick of the day" } });
+  // A press outside asks without starting a text selection under the confirmation.
+  // Radix starts listening for outside presses a tick after the dialog opens.
+  await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+  const outside = document.querySelector(".portrait-board h1")!;
+  const press = createEvent.pointerDown(outside, { button: 0 });
+  fireEvent(outside, press);
+  expect(press.defaultPrevented).toBe(true);
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  const ask = await screen.findByRole("alertdialog", { name: "Discard unsaved changes to Today’s pick?" });
+  fireEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(within(screen.getByRole("dialog", { name: "Customize Today" })).getByRole("textbox", { name: "Card title" })).toHaveValue("Pick of the day");
+  // The footer Close and the corner close button both ask.
+  for (const close of within(screen.getByRole("dialog", { name: "Customize Today" })).getAllByRole("button", { name: "Close" })) {
+    fireEvent.click(close);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  }
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Customize Today" }), { key: "Escape" });
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard changes" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Customize Today" })).not.toBeInTheDocument());
+  expect(settings.settings.dashboard.featuredOptions.title).toBe("");
 });

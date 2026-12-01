@@ -13,18 +13,19 @@ import { state } from "./ha-fixtures";
 // Fictional REST sensor shaped like a "today" API: the state is the name, the list sits in an attribute.
 const pick = "sensor.example_pick";
 const home = mapHome({
-  [pick]: state(pick, "Winter Fizz", { entries: [{ name: "Winter Fizz", color: "Red", sugar: true, average: 7.3333, tags: ["new", "local"] }] }),
+  [pick]: state(pick, "Winter Fizz", { entries: [{ name: "Winter Fizz", color: "Red", sugar: true, sweetened: "Ja", average: 7.3333, tags: ["new", "local"] }] }),
   "sensor.example_offline": state("sensor.example_offline", "unavailable"),
   "image.example_pick": state("image.example_pick", "2026-12-01T08:00:00+00:00"),
 }, emptyRegistries, "home");
-const entity = (attribute = "") => ({ type: "entity" as const, entity: `home|${pick}`, attribute });
+const entity = (attribute = "", yes = "", no = "") => ({ type: "entity" as const, entity: `home|${pick}`, attribute, yes, no });
 const options: FeaturedOptions = {
-  title: "Pick of the day", imageEntity: "home|image.example_pick",
+  title: "Pick of the day", imageEntity: "home|image.example_pick", cropImage: true,
   fields: [
     { id: "lead", label: "", separator: " · ", parts: [entity()] },
     { id: "details", label: "Details", separator: " · ", parts: [entity("entries.0.color"), { type: "text", text: "Sugar:" }, entity("entries.0.sugar"), entity("entries.0.missing")] },
+    { id: "sugar", label: "", separator: " · ", parts: [entity("entries.0.sugar", "With sugar", "Sugar-free"), entity("entries.0.sweetened", "Sweet", "")] },
     { id: "score", label: "Score", separator: " ", parts: [entity("entries.0.average"), { type: "text", text: "points" }] },
-    { id: "offline", label: "Offline", separator: " · ", parts: [{ type: "entity", entity: "home|sensor.example_offline", attribute: "" }] },
+    { id: "offline", label: "Offline", separator: " · ", parts: [{ type: "entity", entity: "home|sensor.example_offline", attribute: "", yes: "", no: "" }] },
   ],
 };
 
@@ -32,6 +33,7 @@ it("joins each line's entity states, attributes and free text, skipping parts wi
   expect(featuredLines(options, home.entities, "nb")).toEqual([
     { id: "lead", label: "", value: "Winter Fizz" },
     { id: "details", label: "Details", value: "Red · Sugar: · Ja" },
+    { id: "sugar", label: "", value: "With sugar · Sweet" },
     { id: "score", label: "Score", value: "7,33 points" },
   ]);
   expect(attributePaths(home.entities.find(item => item.entityId === pick)!.attributes)).toEqual(expect.arrayContaining(["entries.0.name", "entries.0.average", "entries.0.tags"]));
@@ -47,33 +49,57 @@ function view(featuredOptions: FeaturedOptions, children: ReactNode, setDashboar
 }
 afterEach(cleanup);
 
-it("shows the owner's title, picture and lines on Today, and hides when nothing has a value", () => {
-  view(options, <FeaturedToday />);
+it("shows the owner's title, icon, picture and lines on Today, and hides when nothing has a value", () => {
+  view({ ...options, icon: "christmas-soda" }, <FeaturedToday />);
   const card = screen.getByRole("region", { name: "Pick of the day" });
+  expect(card.querySelector(".panel-title-icon")).toHaveClass("lucide-christmas-soda");
   expect(card.querySelector("img")).toHaveAttribute("src", expect.stringContaining("/api/image_proxy/image.example_pick"));
   expect(screen.getByText("Red · Sugar: · Yes")).toBeInTheDocument();
   expect(screen.queryByText("Offline")).toBeNull();
+  // Only the unlabelled first line leads; a later unlabelled line reads as detail.
+  expect(screen.getByText("Winter Fizz").parentElement).toHaveAttribute("data-lead");
+  expect(screen.getByText("With sugar · Sweet").parentElement).not.toHaveAttribute("data-lead");
   cleanup();
-  const { container } = view({ ...options, imageEntity: "", fields: [options.fields[3]] }, <FeaturedToday />);
+  const { container } = view({ ...options, imageEntity: "", fields: options.fields.filter(field => field.id === "offline") }, <FeaturedToday />);
   expect(container).toBeEmptyDOMElement();
   cleanup();
-  view({ title: "", imageEntity: "", fields: [] }, <FeaturedToday />);
+  view({ title: "", imageEntity: "", cropImage: true, fields: [] }, <FeaturedToday />);
   expect(screen.getByRole("region", { name: "Today’s pick" })).toHaveTextContent("Choose entities and lines");
 });
 
 it("saves the edited card together and leaves out unchosen entities", () => {
   const setDashboard = vi.fn(() => true);
-  view({ title: "", imageEntity: "", fields: [] }, <FeaturedSettings disabled={false} />, setDashboard);
+  view({ title: "", imageEntity: "", cropImage: true, fields: [] }, <FeaturedSettings disabled={false} />, setDashboard);
   fireEvent.change(screen.getByRole("textbox", { name: "Card title" }), { target: { value: "Pick of the day " } });
   fireEvent.click(screen.getByRole("button", { name: "Add line" }));
   fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
   fireEvent.click(screen.getByRole("button", { name: "Add text" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Free text" }), { target: { value: "Hello" } });
   expect(setDashboard).not.toHaveBeenCalled();
-  expect(screen.getByText("Shows now: Hello")).toBeInTheDocument();
+  expect(screen.getByText("Hello", { selector: ".featured-line-preview" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save card" }));
   expect(setDashboard).toHaveBeenCalledWith({ featuredOptions: {
-    title: "Pick of the day ", imageEntity: "",
+    title: "Pick of the day ", imageEntity: "", cropImage: true,
     fields: [{ id: expect.any(String), label: "", separator: " · ", parts: [{ type: "text", text: "Hello" }] }],
   } });
+});
+
+it("offers the entity's attributes with their current values, and keeps a saved one it does not report today", () => {
+  const setDashboard = vi.fn(() => true);
+  view({ ...options, fields: [{ id: "details", label: "Details", separator: " · ", parts: [entity("entries.1.color")] }] }, <FeaturedSettings disabled={false} />, setDashboard);
+  const attribute = screen.getByRole("combobox", { name: "Attribute (optional)" });
+  expect(attribute).toHaveValue("entries.1.color");
+  const choices = [...(attribute as HTMLSelectElement).options].map(option => option.textContent);
+  expect(choices).toEqual(expect.arrayContaining(["Entity state · Winter Fizz", "entries.0.color · Red", "entries.0.average · 7.33", "entries.1.color (not reported now)"]));
+  expect(screen.queryByRole("textbox", { name: "Text for Yes" })).toBeNull();
+  fireEvent.change(attribute, { target: { value: "entries.0.sugar" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Text for No" }), { target: { value: "Sugar-free" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Text for Yes" }), { target: { value: "With sugar" } });
+  expect(screen.getByText("With sugar", { selector: ".featured-line-preview" })).toBeInTheDocument();
+  fireEvent.change(attribute, { target: { value: "entries.0.color" } });
+  expect(screen.getByText("Red", { selector: ".featured-line-preview" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Add attribute" }));
+  const [, added] = screen.getAllByRole("combobox", { name: "Attribute (optional)" });
+  fireEvent.change(added, { target: { value: "entries.0.average" } });
+  expect(screen.getByText("Red · 7.33", { selector: ".featured-line-preview" })).toBeInTheDocument();
 });

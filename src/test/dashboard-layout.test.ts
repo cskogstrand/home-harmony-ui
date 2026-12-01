@@ -45,3 +45,23 @@ describe("dashboardRows", () => {
     expect(dashboardRows(board({ fill: "" })).some(row => row.fill)).toBe(false);
   });
 });
+
+describe("two-card-high Today's pick", () => {
+  const order: DashboardSection[] = ["daily", "featured", "shopping", "homework", "day"];
+  const rest = emptyPlanner().dashboard.order.filter(key => !order.includes(key));
+  const layout = (patch: Partial<Planner["dashboard"]> = {}) => dashboardRows(board({ ...only(...order), order: [...order, ...rest], widths: { featured: "half" }, featuredHeight: 2, ...patch }));
+
+  it("stacks the half before it and the half after it beside the tall card", () => {
+    expect(layout()).toEqual([{ sections: ["daily", "featured", "shopping"], fill: false, tall: "featured" }, { sections: ["homework"], fill: false }, { sections: ["day"], fill: false }]);
+  });
+
+  it("takes the next two halves when none waits before it, and stops at a full section", () => {
+    expect(layout({ daily: false }).map(row => row.sections)).toEqual([["featured", "shopping", "homework"], ["day"]]);
+    expect(layout({ daily: false, shopping: false, homework: false }).map(row => row.sections)).toEqual([["featured"], ["day"]]);
+  });
+
+  it("pairs as an ordinary half at one card height or full width", () => {
+    expect(layout({ featuredHeight: 1 }).map(row => row.sections)).toEqual([["daily", "featured"], ["shopping", "homework"], ["day"]]);
+    expect(layout({ widths: {} }).map(row => row.sections)).toEqual([["daily"], ["featured"], ["shopping", "homework"], ["day"]]);
+  });
+});

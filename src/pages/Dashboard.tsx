@@ -128,7 +128,7 @@ export default function Dashboard() {
     <NotificationList compact />
     {!dashboard.order.some(key => dashboard[key]) && <p className="col-span-full text-muted-foreground">{t("All sections are hidden. Use the settings cog to show them again.")}</p>}
     {/* Rows follow the household's order: two half sections share a row on wide screens; a row whose partner has nothing to show lets the other span it. */}
-    {rows.map(row => <div key={row.sections[0]} className="board-row" data-columns={row.sections.length} data-fill-row={row.fill || undefined}
+    {rows.map(row => <div key={row.sections[0]} className="board-row" data-columns={Math.min(row.sections.length, 2)} data-tall={row.tall ? true : undefined} data-fill-row={row.fill || undefined}
       style={row.fill && fillHeight !== undefined ? { minHeight: fillHeight } : undefined}>
       {row.sections.map(key => <Fragment key={key}>{sections[key]}</Fragment>)}
     </div>)}

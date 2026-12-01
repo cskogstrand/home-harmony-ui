@@ -2,7 +2,10 @@ import type { Entity } from "@/types/api";
 import type { FeaturedOptions, FeaturedPart } from "../../shared/configuration";
 import { homeAssistantPicturePath } from "../../shared/cameras";
 import { available, entityReading } from "./ha-model";
-import { createI18n, type Language } from "./i18n";
+import { createI18n, msg, type Language } from "./i18n";
+
+export const featuredUnsavedTitle = msg("Discard unsaved changes to Today’s pick?");
+export const featuredUnsavedDescription = msg("Your changes to Today’s pick are not saved. Keep editing to save them, or discard them and leave.");
 
 /** Reads `entries.0.name` style paths from an entity's attributes; numeric segments index lists. */
 export function attributeAt(attributes: Record<string, unknown>, path: string): unknown {
@@ -31,11 +34,21 @@ function formatValue(value: unknown, language: Language): string {
   return "";
 }
 
+const yesWords = ["true", "yes", "ja", "on"], noWords = ["false", "no", "nei", "off"];
+/** A yes/no value, whether Home Assistant reports a boolean or a word such as "Ja" or "off"; undefined for anything else. */
+export function yesNoValue(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  const word = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return yesWords.includes(word) ? true : noWords.includes(word) ? false : undefined;
+}
+
 /** One part's text, or "" when its entity is missing, unavailable or has nothing at that attribute. */
 export function featuredPartText(part: FeaturedPart, entities: Entity[], language: Language): string {
   if (part.type === "text") return part.text;
   const entity = entities.find(item => item.preferenceId === part.entity);
   if (!entity) return "";
+  const flag = yesNoValue(part.attribute ? attributeAt(entity.attributes, part.attribute) : available(entity) ? entity.state : undefined);
+  if (flag !== undefined && (flag ? part.yes : part.no)) return flag ? part.yes : part.no;
   if (part.attribute) return formatValue(attributeAt(entity.attributes, part.attribute), language);
   if (!available(entity) || !entity.state.trim()) return "";
   // Text sensors keep their words as written; numbers and known states use the shared reading rules.

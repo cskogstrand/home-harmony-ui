@@ -309,7 +309,7 @@ it("preserves the current dashboard for older backups and validates section choi
   expect(homeStatus).toBe(false);
   expect(recentActivity).toBe(false);
   expect(featured).toBe(false);
-  expect(featuredOptions).toEqual({ title: "", imageEntity: "", fields: [] });
+  expect(featuredOptions).toEqual({ title: "", imageEntity: "", cropImage: true, fields: [] });
   expect(homework).toBe(false);
   expect(homeworkOptions).toEqual({ period: "through-today", includeUndated: true, showCompleted: false, action: "check" });
   expect(hideMorningSummaryContent).toBe(false);

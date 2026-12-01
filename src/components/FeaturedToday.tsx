@@ -22,15 +22,16 @@ export function FeaturedToday() {
   const image = source && source !== failed ? source : undefined;
   // Nothing to show today hides the card, like the other conditional sections; an unconfigured card says how to set it up.
   if (configured && !image && !lines.length) return null;
-  return <section className="glow-panel featured-today" aria-label={title}>
+  return <section className="glow-panel featured-today" data-height={dashboard.featuredHeight} aria-label={title}>
     <PlannerCardBackdrop kind="featured" />
-    <div className="panel-heading"><PanelTitle artwork="featured" icon={todaySectionIcons.featured}>{title}</PanelTitle></div>
+    <div className="panel-heading"><PanelTitle artwork="featured" icon={options.icon ?? todaySectionIcons.featured}>{title}</PanelTitle></div>
     {!configured ? <p className="text-muted-foreground">{t("Choose entities and lines for this card in Customize Today.")}</p>
       : <div className="featured-today-body" data-image={!!image || undefined}>
-        {image && <img className="featured-today-image" src={image} alt="" decoding="async" onError={() => setFailed(image)} />}
-        <dl className="featured-today-lines">{lines.map(line => line.label
+        {image && <img className="featured-today-image" data-crop={options.cropImage || undefined} src={image} alt="" decoding="async" onError={() => setFailed(image)} />}
+        <dl className="featured-today-lines">{lines.map((line, index) => line.label
           ? <div key={line.id}><dt>{line.label}</dt><dd>{line.value}</dd></div>
-          : <div key={line.id} data-lead><dt className="sr-only">{title}</dt><dd>{line.value}</dd></div>)}
+          // Only an unlabelled first line leads; later unlabelled lines read as quiet detail.
+          : <div key={line.id} data-lead={index === 0 || undefined}><dt className="sr-only">{title}</dt><dd>{line.value}</dd></div>)}
         </dl>
       </div>}
   </section>;

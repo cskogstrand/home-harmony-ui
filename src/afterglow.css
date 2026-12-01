@@ -259,6 +259,8 @@ fieldset.settings-card > legend + * { clear: both; }
 .dashboard-preview-title { font-size: var(--type-body); font-weight: 600; }
 .dashboard-preview-rows { display: grid; gap: .375rem; }
 .dashboard-preview-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .375rem; }
+.dashboard-preview-row[data-tall] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-preview-block[data-tall] { grid-row: span 2; }
 .dashboard-preview-block { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: 2.25rem; padding: .25rem .625rem; border: 1px solid hsl(var(--primary) / .28); border-radius: var(--radius-row); background: hsl(var(--primary) / .07); font-size: var(--type-label); }
 .dashboard-preview-block > svg, .dashboard-preview-legend svg { flex-shrink: 0; color: hsl(var(--primary)); }
 .dashboard-preview-block > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -290,6 +292,9 @@ fieldset.settings-card > legend + * { clear: both; }
 @container today-board (min-width: 46rem) {
   .board-row[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board-row > :only-child { grid-column: 1 / -1; }
+  /* Today's pick at two card heights: the tall card spans both rows and its partners stack in the other column, in order. */
+  .board-row[data-tall] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-row[data-tall] > [data-height="2"] { grid-row: span 2; }
 }
 .board-row > .housing-card { align-items: flex-start; }
 .ambient-heading { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: .5rem 0 1rem; gap: 1.5rem; }

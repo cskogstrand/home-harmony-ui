@@ -125,13 +125,17 @@ export type DashboardHomeworkOptions = z.infer<typeof dashboardHomeworkSchema>;
 // Today's pick: a named card built from the owner's own Home Assistant entities. Each line joins its parts (an entity's state or
 // attribute, or free text) with the line's separator; a line without a label is shown as a lead line.
 const featuredPartSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("entity"), entity: memberSchema, attribute: z.string().trim().max(200).default("") }).strict(),
+  // `yes` and `no` reword a true/false attribute, such as "Sugar-free" for a false sugar flag; empty keeps Yes or No.
+  z.object({ type: z.literal("entity"), entity: memberSchema, attribute: z.string().trim().max(200).default(""), yes: z.string().max(80).default(""), no: z.string().max(80).default("") }).strict(),
   z.object({ type: z.literal("text"), text: z.string().max(500) }).strict(),
 ]);
 export type FeaturedPart = z.infer<typeof featuredPartSchema>;
 const featuredSchema = z.object({
   title: z.string().trim().max(80).default(""),
+  icon: z.enum(shoppingListIcons).optional(),
   imageEntity: z.union([memberSchema, z.literal("")]).default(""),
+  // The frame takes the picture's own shape (no empty bands beside a portrait picture) instead of the card's width.
+  cropImage: z.boolean().default(true),
   fields: z.array(z.object({
     id: memberSchema,
     label: z.string().trim().max(80).default(""),
@@ -173,6 +177,8 @@ const plannerObjectSchema = z.object({
     recentActivity: z.boolean().default(false),
     featured: z.boolean().default(false),
     featuredOptions: featuredSchema.prefault({}),
+    // Two card heights: a larger picture, and at half width up to two half sections stack beside it.
+    featuredHeight: z.union([z.literal(1), z.literal(2)]).default(1),
     statusSources: z.array(memberSchema).max(500).refine(ids => new Set(ids).size === ids.length).optional(),
     // Only the owner's explicit width choices; a missing key uses defaultDashboardWidths, then full.
     widths: settingsRecord(z.enum(dashboardSections), z.enum(dashboardWidths)).default({}),
@@ -260,21 +266,31 @@ export function dashboardWidth(dashboard: Pick<Planner["dashboard"], "widths">, 
   if ((fullWidthSections as readonly DashboardSection[]).includes(key)) return "full";
   return dashboard.widths[key] ?? defaultDashboardWidths[key] ?? "full";
 }
-export interface DashboardRow { sections: [DashboardSection] | [DashboardSection, DashboardSection]; fill: boolean }
-export type DashboardLayout = Pick<Planner["dashboard"], "order" | "widths" | "fill"> & Record<DashboardSection, boolean>;
+/** `tall` names a two-card-high section; the row's other sections stack beside it, in order. */
+export interface DashboardRow { sections: DashboardSection[]; fill: boolean; tall?: DashboardSection }
+export type DashboardLayout = Pick<Planner["dashboard"], "order" | "widths" | "fill"> & Partial<Pick<Planner["dashboard"], "featuredHeight">> & Record<DashboardSection, boolean>;
 /**
  * Today's rows on wide screens: consecutive half sections among those switched on pair up in order; a full section or a half
- * without a half partner takes its own row. Decided by configuration only, so a section with nothing to show today never reshuffles rows.
+ * without a half partner takes its own row. A two-card-high half (Today's pick) takes the half waiting before it and the halves
+ * right after it, up to two, as a stack beside it. Decided by configuration only, so a section with nothing to show today never reshuffles rows.
  */
 export function dashboardRows(dashboard: DashboardLayout): DashboardRow[] {
   const rows: DashboardRow[] = [];
+  const visible = dashboard.order.filter(key => dashboard[key]);
+  const half = (key: DashboardSection) => dashboardWidth(dashboard, key) === "half";
   let pending: DashboardSection | undefined;
-  const push = (sections: DashboardRow["sections"]) => rows.push({ sections, fill: sections.some(key => key === dashboard.fill) });
-  for (const key of dashboard.order.filter(key => dashboard[key])) {
-    if (dashboardWidth(dashboard, key) === "full") {
+  const push = (sections: DashboardSection[], tall?: DashboardSection) => rows.push({ sections, fill: sections.some(key => key === dashboard.fill), ...(tall ? { tall } : {}) });
+  for (let index = 0; index < visible.length; index++) {
+    const key = visible[index];
+    if (!half(key)) {
       if (pending) push([pending]);
       pending = undefined;
       push([key]);
+    } else if (key === "featured" && dashboard.featuredHeight === 2) {
+      const sections = pending ? [pending, key] : [key];
+      pending = undefined;
+      while (sections.length < 3 && index + 1 < visible.length && half(visible[index + 1])) sections.push(visible[++index]);
+      push(sections, key);
     } else if (pending) { push([pending, key]); pending = undefined; }
     else pending = key;
   }
