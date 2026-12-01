@@ -16,7 +16,13 @@ import type { FeaturedOptions, FeaturedPart } from "../../shared/configuration";
 
 type Field = FeaturedOptions["fields"][number];
 
-function PartEditor({ part, number, onChange, onRemove, disabled }: { part: FeaturedPart; number: number; onChange: (part: FeaturedPart) => void; onRemove: () => void; disabled: boolean }) {
+const swap = <T,>(list: T[], index: number, direction: -1 | 1) => {
+  const next = [...list];
+  [next[index], next[index + direction]] = [next[index + direction], next[index]];
+  return next;
+};
+
+function PartEditor({ part, number, count, onChange, onMove, onRemove, disabled }: { part: FeaturedPart; number: number; count: number; onChange: (part: FeaturedPart) => void; onMove: (direction: -1 | 1) => void; onRemove: () => void; disabled: boolean }) {
   const { t, language } = useI18n();
   const { currentHome } = useApp();
   const entity = part.type === "entity" ? currentHome.entities.find(item => item.preferenceId === part.entity) : undefined;
@@ -31,7 +37,13 @@ function PartEditor({ part, number, onChange, onRemove, disabled }: { part: Feat
       <span className="featured-part-number" aria-hidden="true">{number}</span>
       <span className="featured-part-kind">{t(part.type === "text" ? "Free text" : "Entity")}</span>
       {now && <span className="featured-part-now">{now}</span>}
-      <Button type="button" variant="ghost" size="icon" className="ml-auto shrink-0" disabled={disabled} aria-label={t("Remove {name}", { name })} title={t("Remove {name}", { name })} onClick={onRemove}><X aria-hidden="true" /></Button>
+      <span className="ml-auto flex shrink-0">
+        {count > 1 && <>
+          <Button type="button" variant="ghost" size="icon" disabled={disabled || number === 1} aria-label={t("Move {name} earlier", { name })} title={t("Move {name} earlier", { name })} onClick={() => onMove(-1)}><ArrowUp aria-hidden="true" /></Button>
+          <Button type="button" variant="ghost" size="icon" disabled={disabled || number === count} aria-label={t("Move {name} later", { name })} title={t("Move {name} later", { name })} onClick={() => onMove(1)}><ArrowDown aria-hidden="true" /></Button>
+        </>}
+        <Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={t("Remove {name}", { name })} title={t("Remove {name}", { name })} onClick={onRemove}><X aria-hidden="true" /></Button>
+      </span>
     </div>
     {part.type === "text" ? <label className="grid gap-2 text-sm"><span className="sr-only">{t("Free text")}</span>
       <Input value={part.text} maxLength={500} disabled={disabled} aria-label={t("Free text")} onChange={event => onChange({ ...part, text: event.target.value })} /></label>
@@ -74,11 +86,7 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
   // Another screen's save replaces an untouched draft.
   if (base !== saved) { setBase(saved); if (JSON.stringify(draft) === JSON.stringify(base)) setDraft(saved); }
   const setField = (index: number, field: Field) => setDraft(value => ({ ...value, fields: value.fields.map((item, i) => i === index ? field : item) }));
-  const moveField = (index: number, direction: -1 | 1) => setDraft(value => {
-    const fields = [...value.fields];
-    [fields[index], fields[index + direction]] = [fields[index + direction], fields[index]];
-    return { ...value, fields };
-  });
+  const moveField = (index: number, direction: -1 | 1) => setDraft(value => ({ ...value, fields: swap(value.fields, index, direction) }));
   const addPart = (index: number, part: FeaturedPart) => setField(index, { ...draft.fields[index], parts: [...draft.fields[index].parts, part] });
   const save = () => {
     // Unchosen entity parts are left out rather than saved empty.
@@ -128,7 +136,8 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
               <Input value={field.separator} maxLength={10} onChange={event => setField(index, { ...field, separator: event.target.value })} /></label>
           </div>
           {field.parts.length > 0 && <ol className="featured-parts" aria-label={t("Parts of {name}", { name })}>
-            {field.parts.map((part, partIndex) => <PartEditor key={partIndex} part={part} number={partIndex + 1} disabled={disabled}
+            {field.parts.map((part, partIndex) => <PartEditor key={partIndex} part={part} number={partIndex + 1} count={field.parts.length} disabled={disabled}
+              onMove={direction => setField(index, { ...field, parts: swap(field.parts, partIndex, direction) })}
               onChange={next => setField(index, { ...field, parts: field.parts.map((item, i) => i === partIndex ? next : item) })}
               onRemove={() => setField(index, { ...field, parts: field.parts.filter((_, i) => i !== partIndex) })} />)}
           </ol>}

@@ -1,8 +1,9 @@
 .featured-today { container-type: inline-size; display: flex; flex-direction: column; }
-/* One card high: a media object. The picture keeps its own column at its own width and the lines sit right beside it,
-   centred on it, so there is never a gap between picture and text. */
+/* One card high: a media object. The lines lead on the left and take the free width; the picture keeps its own column
+   at its own width on the right, so the card stays balanced however short the lines are. */
 .featured-today-body { display: grid; gap: 1rem; align-items: center; }
-.featured-today-body[data-image] { grid-template-columns: auto minmax(0, 1fr); }
+.featured-today-body[data-image] { grid-template-columns: minmax(0, 1fr) auto; }
+.featured-today-body[data-image] > .featured-today-open { grid-column: 2; grid-row: 1; }
 .featured-today-image { width: 8rem; height: 8rem; object-fit: contain; border-radius: var(--radius-row); background: hsl(var(--secondary)); }
 .featured-today-open { display: grid; place-items: center; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-row); background: none; cursor: zoom-in; }
 .featured-today-open:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
@@ -14,6 +15,7 @@
 .featured-today-lines dt + dd { color: hsl(var(--foreground)); }
 .featured-today-lines [data-lead] dd { font-size: var(--type-title); font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: hsl(var(--foreground)); }
 /* Two card heights: the picture leads above the lines and grows into the height the stacked partners give the card. */
+.featured-today[data-height="2"] .featured-today-body > .featured-today-open { grid-column: auto; grid-row: auto; }
 .featured-today[data-height="2"] .featured-today-body { flex: 1; align-items: start; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(9rem, 1fr) auto; }
 .featured-today[data-height="2"] .featured-today-body:not([data-image]) { grid-template-rows: auto; }
 .featured-today[data-height="2"] .featured-today-image { width: 100%; height: 100%; min-height: 9rem; max-height: 20rem; }

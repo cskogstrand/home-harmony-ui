@@ -107,4 +107,9 @@ it("offers the entity's attributes with their current values, and keeps a saved 
   const [, added] = screen.getAllByRole("combobox", { name: "Attribute (optional)" });
   fireEvent.change(added, { target: { value: "entries.0.average" } });
   expect(screen.getByText("Red · 7.33", { selector: ".featured-line-preview" })).toBeInTheDocument();
+  // Parts swap places within their line.
+  expect(screen.getByRole("button", { name: "Move Part 1 earlier" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Move Part 2 earlier" }));
+  expect(screen.getByText("7.33 · Red", { selector: ".featured-line-preview" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Move Part 2 later" })).toBeDisabled();
 });
