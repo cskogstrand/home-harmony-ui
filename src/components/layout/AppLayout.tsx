@@ -77,6 +77,8 @@ export function AppLayout({ children }: { children?: ReactNode }) {
   const artwork = appearance.artwork === "none" ? undefined : appearance.artwork;
   const cardArtwork = Object.values(appearance.plannerArtwork).some(Boolean) || smartHome.layout.some(card => card.illustrated);
   return <div data-artwork={artwork} className={`afterglow-app board-spacing${appearance.compactMode ? " compact-mode" : ""}`}><a className="skip-link" href="#main-content">{t("Skip to content")}</a>
+    {/* Local test marker: a tiny host tag at the top edge, so a local server is never mistaken for the live one. */}
+    {/^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/.test(window.location.hostname) && <div aria-hidden="true" className="pointer-events-none fixed left-1/2 top-[env(safe-area-inset-top)] z-[60] -translate-x-1/2 rounded-b-md bg-primary px-2 text-[10px] font-semibold leading-4 text-primary-foreground">{window.location.host}</div>}
     {(artwork || appearanceSettings || cardArtwork) && <PageErrorBoundary fallback={null}><Suspense fallback={null}><ArtworkDefinitions /></Suspense></PageErrorBoundary>}
     {artwork && <div className="artwork-background" aria-hidden="true">
       <ArtworkImage artwork={artwork} className="artwork-ground" />

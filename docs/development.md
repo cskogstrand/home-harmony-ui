@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Vite serves the dashboard and the same authenticated API/WebSocket proxy on port 8080. Development and preview use the same data directory unless `DATA_DIR` is changed. Never run two servers against one data directory.
+Vite serves the dashboard and the same authenticated API/WebSocket proxy on port 8080. When the page is opened on `localhost`, `127.0.0.1`, `[::1]` or a `.localhost` name, a tiny tag with the host sits at the top edge so a local server is not mistaken for the live one. Development and preview use the same data directory unless `DATA_DIR` is changed. Never run two servers against one data directory.
 
 If a dependency upgrade leaves a previously running development server serving a blank page with module or schema errors, stop that Vite process and restart it with `npm run dev -- --force`. Keep any explicit port option. Open Settings in a fresh tab to verify the dependency cache was rebuilt.
 
