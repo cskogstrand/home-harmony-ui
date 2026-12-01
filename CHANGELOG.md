@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.3
+
+<!-- release-source: ecda74d773c1ae6f8bd23c0bc8de1344af89760b -->
+
+- feat: extend Today's pick with icon, height and editor polish
+- feat: add Today's pick card built from Home Assistant entities
+- feat: let each linked calendar carry its own icon
+- feat: show a tiny host tag when running on localhost
+
 ## 0.11.2
 
 <!-- release-source: 920897ecd5b605a2e1a79a34143effe8d36dbf0b -->
