@@ -299,7 +299,7 @@ it("preserves the current dashboard for older backups and validates section choi
   const config = emptyConfiguration();
   const { dashboard, ...oldSettings } = config.settings;
   expect(parseConfiguration(JSON.stringify({ ...config, settings: oldSettings })).settings.dashboard).toEqual(dashboard);
-  const { order, showTomorrow, homeStatus, recentActivity, wasteCollection, homework, homeworkOptions, nextPlanDays, hideMorningSummaryContent, daySummaryPlayback, hideNextPlanDescription, widths, fill, ...sections } = dashboard;
+  const { order, showTomorrow, homeStatus, recentActivity, featured, featuredOptions, wasteCollection, homework, homeworkOptions, nextPlanDays, hideMorningSummaryContent, daySummaryPlayback, hideNextPlanDescription, widths, fill, ...sections } = dashboard;
   expect(widths).toEqual({});
   expect(fill).toBe("");
   expect(order).toEqual(dashboardSections);
@@ -308,6 +308,8 @@ it("preserves the current dashboard for older backups and validates section choi
   expect(wasteCollection).toBe(false);
   expect(homeStatus).toBe(false);
   expect(recentActivity).toBe(false);
+  expect(featured).toBe(false);
+  expect(featuredOptions).toEqual({ title: "", imageEntity: "", fields: [] });
   expect(homework).toBe(false);
   expect(homeworkOptions).toEqual({ period: "through-today", includeUndated: true, showCompleted: false, action: "check" });
   expect(hideMorningSummaryContent).toBe(false);

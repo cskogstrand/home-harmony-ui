@@ -850,7 +850,7 @@ it("reorders Today sections, preserves hidden positions across reload and resets
     expect(within(row).getByRole("switch", { name: heading.textContent })).toHaveAttribute("aria-labelledby", heading.id);
   }
   expect(within(dialog).getByRole("button", { name: "Move Morning summary earlier" })).toBeDisabled();
-  expect(within(dialog).getByRole("button", { name: "Move Home status later" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Move Today’s pick later" })).toBeDisabled();
   expect(within(dialog).getByRole("button", { name: "Reset order and widths" })).toBeDisabled();
   for (let i = 0; i < 6; i++) fireEvent.click(within(dialog).getByRole("button", { name: "Move Shopping earlier" }));
   expect(within(dialog).getByRole("button", { name: "Move Shopping earlier" })).toBeDisabled();

@@ -101,7 +101,7 @@ const plannerSections = ["morningSummary", "wasteCollection", "nextPlan", "day",
 /** Event types the owner can hide from Latest events and the activity log. People coming and going have their own opt-in. */
 export const activityCategories = ["openings", "locks", "alarm", "appliances", "robots", "doorbells", "cameras", "other"] as const;
 export type ActivityCategory = typeof activityCategories[number];
-export const dashboardSections = [...plannerSections, "recentActivity", "homeStatus"] as const;
+export const dashboardSections = [...plannerSections, "recentActivity", "homeStatus", "featured"] as const;
 export type DashboardSection = typeof dashboardSections[number];
 export const dashboardWidths = ["full", "half"] as const;
 export type DashboardWidth = typeof dashboardWidths[number];
@@ -122,6 +122,24 @@ const dashboardHomeworkSchema = z.object({
   action: z.enum(["check", "lists", "school"]).default("check"),
 }).strict();
 export type DashboardHomeworkOptions = z.infer<typeof dashboardHomeworkSchema>;
+// Today's pick: a named card built from the owner's own Home Assistant entities. Each line joins its parts (an entity's state or
+// attribute, or free text) with the line's separator; a line without a label is shown as a lead line.
+const featuredPartSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("entity"), entity: memberSchema, attribute: z.string().trim().max(200).default("") }).strict(),
+  z.object({ type: z.literal("text"), text: z.string().max(500) }).strict(),
+]);
+export type FeaturedPart = z.infer<typeof featuredPartSchema>;
+const featuredSchema = z.object({
+  title: z.string().trim().max(80).default(""),
+  imageEntity: z.union([memberSchema, z.literal("")]).default(""),
+  fields: z.array(z.object({
+    id: memberSchema,
+    label: z.string().trim().max(80).default(""),
+    separator: z.string().max(10).default(" · "),
+    parts: z.array(featuredPartSchema).max(10).default([]),
+  }).strict()).max(20).refine(fields => new Set(fields.map(field => field.id)).size === fields.length).default([]),
+}).strict();
+export type FeaturedOptions = z.infer<typeof featuredSchema>;
 const plannerObjectSchema = z.object({
   cameras: cameraSettingsSchema.prefault({}),
   notifications: notificationSettingsSchema.prefault({}),
@@ -153,6 +171,8 @@ const plannerObjectSchema = z.object({
     homeStatus: z.boolean().default(false),
     // Latest events on Today, off until the owner adds it; sources and privacy follow `activity` below.
     recentActivity: z.boolean().default(false),
+    featured: z.boolean().default(false),
+    featuredOptions: featuredSchema.prefault({}),
     statusSources: z.array(memberSchema).max(500).refine(ids => new Set(ids).size === ids.length).optional(),
     // Only the owner's explicit width choices; a missing key uses defaultDashboardWidths, then full.
     widths: settingsRecord(z.enum(dashboardSections), z.enum(dashboardWidths)).default({}),

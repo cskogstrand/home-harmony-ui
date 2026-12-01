@@ -25,6 +25,7 @@ import { DashboardSettings } from "@/components/DashboardSettings";
 import { FamilyDay } from "@/components/FamilyDay";
 import { WeatherWidget } from "@/components/WeatherWidget";
 import { WasteCollection } from "@/components/WasteCollection";
+import { FeaturedToday } from "@/components/FeaturedToday";
 import { HomeStatus } from "@/components/HomeStatus";
 import { RecentActivity } from "@/components/ActivityFeed";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -115,6 +116,7 @@ export default function Dashboard() {
     school: dashboard.school && !!schoolMembers.length && <section className="glow-panel school-strip"><div><PanelTitle artwork="school" icon={BookOpen}>{t("School")}</PanelTitle><Link to="/school" className="text-link">{t("School board")}<ArrowUpRight size={17} /></Link></div>{schoolMembers.map(m => <SchoolPreview key={m.id} child={m.id} />)}<PlannerCardBackdrop kind="school" /></section>,
     home: dashboard.home && <HomeFavorites />,
     recentActivity: dashboard.recentActivity && <RecentActivity placement="today" fill={fill("recentActivity")} />,
+    featured: dashboard.featured && <FeaturedToday />,
   };
   return <div ref={board} className="portrait-board">
     <header className="ambient-heading">

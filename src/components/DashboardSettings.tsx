@@ -11,16 +11,17 @@ import { EntityPicker } from "@/components/EntityPicker";
 import { useApp } from "@/contexts/AppContext";
 import { Input } from "@/components/ui/input";
 import { PanelTitle } from "@/components/PanelTitle";
+import { FeaturedSettings } from "@/components/FeaturedSettings";
 import { dashboardRows, dashboardSections, dashboardWidth, fillSections, fullWidthSections, type DashboardHomeworkOptions, type DashboardSection, type DashboardRow, type DashboardWidth, type FillSection } from "../../shared/configuration";
 import type { MessageKey } from "@/lib/i18n";
 import { todaySectionIcons as sectionIcons } from "@/lib/today-sections";
 
 const sectionLabels = {
   homeStatus: "Home status", morningSummary: "Morning summary", wasteCollection: "Waste collection", nextPlan: "Next family plan",
-  day: "Everyone’s day", week: "Everyone’s week", daily: "Daily rhythm", shopping: "Shopping", homework: "Homework", school: "School", home: "Home favorites", recentActivity: "Latest events",
+  day: "Everyone’s day", week: "Everyone’s week", daily: "Daily rhythm", shopping: "Shopping", homework: "Homework", school: "School", home: "Home favorites", recentActivity: "Latest events", featured: "Today’s pick",
 } as const;
 /** Sections that render nothing when they have nothing to say; their partner then takes the whole row. */
-const conditionalSections: readonly DashboardSection[] = ["homeStatus", "morningSummary", "wasteCollection", "school"];
+const conditionalSections: readonly DashboardSection[] = ["homeStatus", "morningSummary", "wasteCollection", "school", "featured"];
 const fullWidthReasons: Record<typeof fullWidthSections[number], MessageKey> = {
   day: "Always full width: each person needs their own column.",
   week: "Always full width: the week needs room for seven days.",
@@ -61,7 +62,8 @@ export function DashboardSettings() {
   const setHomeworkOptions = (patch: Partial<DashboardHomeworkOptions>) => setDashboard({ homeworkOptions: { ...dashboard.homeworkOptions, ...patch } });
   const sectionsRef = useRef<HTMLOListElement>(null);
   const [announcement, setAnnouncement] = useState("");
-  const label = (key: DashboardSection) => t(sectionLabels[key]);
+  // Today’s pick goes by the owner’s own title once it has one.
+  const label = (key: DashboardSection) => key === "featured" && dashboard.featuredOptions.title || t(sectionLabels[key]);
   const rows = dashboardRows(dashboard);
   const partnerIn = (layout: typeof rows, key: DashboardSection) => layout.find(row => row.sections.includes(key))?.sections.find(other => other !== key);
   const placement = (key: DashboardSection) => {
@@ -109,7 +111,7 @@ export function DashboardSettings() {
       <ol ref={sectionsRef} aria-label={t("Section order")} className="settings-stack">
         {dashboard.order.map((key, index) => <li key={key} data-section={key} className="settings-card dashboard-settings-card">
           <div className="dashboard-settings-heading">
-            <PanelTitle as="h3" icon={sectionIcons[key]} id={`dashboard-setting-${key}`}><label htmlFor={`dashboard-toggle-${key}`} className="cursor-pointer">{t(sectionLabels[key])}</label></PanelTitle>
+            <PanelTitle as="h3" icon={sectionIcons[key]} id={`dashboard-setting-${key}`}><label htmlFor={`dashboard-toggle-${key}`} className="cursor-pointer">{label(key)}</label></PanelTitle>
             <div className="flex shrink-0 items-center gap-2">
               <Switch id={`dashboard-toggle-${key}`} checked={dashboard[key]} onCheckedChange={visible => setDashboard({ [key]: visible })}
                 disabled={disabled} aria-labelledby={`dashboard-setting-${key}`} />
@@ -191,6 +193,7 @@ export function DashboardSettings() {
             <p id="waste-days-help" className="mt-2 text-sm text-muted-foreground">{t("0–90 days. Use 0 for today only. Hidden when no pickups are due within this window.")}</p>
             <p className="mt-2 text-sm text-muted-foreground">{t("Pickups are marked as picked up at 09:00 in your home’s time zone, based on time only.")}</p>
           </div>}
+          {key === "featured" && dashboard.featured && <FeaturedSettings disabled={disabled} />}
           {key === "homework" && dashboard.homework && <fieldset className="planner-form" disabled={disabled} aria-labelledby="dashboard-setting-homework">
             <label>{t("Due date")}<select value={dashboard.homeworkOptions.period} onChange={event => setHomeworkOptions({ period: event.target.value as DashboardHomeworkOptions["period"] })}>
               <option value="through-today">{t("Through today")}</option>

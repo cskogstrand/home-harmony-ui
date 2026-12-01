@@ -89,6 +89,14 @@ const drawings: Record<PlannerArtwork, ReactNode> = {
     <circle cx="61" cy="12" r="8" fill={shadow} /><circle cx="60" cy="11" r="6.5" fill={paper} />
     <path stroke={line} strokeWidth="2" d="M60 7.5V11l2.5 1.5" /><path stroke={pigment} strokeWidth="1.6" d="M54.6 8.4a6 6 0 1 1-.4 4.2m.4-4.2-.3 2.6 2.5-.4" />
   </>,
+  // A framed picture of the day on an easel, a star pinned to its corner.
+  featured: <>
+    <path fill={shadow} d="m14 9 40-3 3 34-40 4z" /><path fill={paper} d="m12 8 39-3 3 32-39 4z" />
+    <path fill={pigment} d="m17 13 29-2 2 21-29 3z" /><path fill={highlight} d="m19 33 9-11 7 6 5-4 8 8z" />
+    <circle cx="25" cy="19" r="3" fill={paper} /><path stroke={line} strokeWidth="2.5" d="m25 41-5 9m21-11 5 9" />
+    <path fill={shadow} d="m59 9 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.3 2.7 1.1-5.9-4.3-4.2 5.9-.8z" />
+    <path fill={highlight} d="m58 7 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.3 2.7 1.1-5.9-4.3-4.2 5.9-.8z" />
+  </>,
   // A shield with a check standing guard in front of the house, a sensor listening on the roof.
   homeStatus: <>
     <path fill={pigment} d="m8 30 15-14 15 10v19l-28 2z" /><path fill={highlight} d="m5 30 18-17 18 12-3 3-15-10-15 14z" />
@@ -109,7 +117,7 @@ export function PlannerIllustration({ kind }: { kind: PlannerArtwork }) {
 const cardScenes: Record<PlannerArtwork | "device", Exclude<Artwork, "none">> = {
   day: "fjord", nextPlan: "harbor", morningSummary: "pottery", week: "weave",
   daily: "meadow", shopping: "garden", wasteCollection: "birch", homework: "sunroom",
-  school: "atlas", home: "pottery", calendar: "paper", tasks: "weave", device: "weave", recentActivity: "aurora", homeStatus: "harbor",
+  school: "atlas", home: "pottery", calendar: "paper", tasks: "weave", device: "weave", recentActivity: "aurora", homeStatus: "harbor", featured: "paper",
 };
 
 export function CardBackdrop({ kind }: { kind: keyof typeof cardScenes }) {

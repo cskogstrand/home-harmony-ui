@@ -3189,6 +3189,21 @@ export const nb = {
   "Ask Home Assistant…": "Spør Home Assistant …",
   "Send": "Send",
   "Clear conversation": "Tøm samtalen",
+  "Today’s pick": "Dagens",
+  "Choose entities and lines for this card in Customize Today.": "Velg entiteter og linjer for kortet under Tilpass I dag.",
+  "Card title": "Korttittel",
+  "An image or camera entity, or one with a picture in Home Assistant. Left out when it has no picture.": "En bilde- eller kameraentitet, eller en entitet med bilde i Home Assistant. Utelates når det ikke finnes noe bilde.",
+  "Lines": "Linjer",
+  "Remove {name}": "Fjern {name}",
+  "Remove part": "Fjern del",
+  "Label (optional)": "Feltnavn (valgfritt)",
+  "Separator": "Skilletegn",
+  "Add text": "Legg til tekst",
+  "Add line": "Legg til linje",
+  "Shows now: {value}": "Viser nå: {value}",
+  "Nothing to show right now.": "Ingenting å vise akkurat nå.",
+  "A line without a label is shown large, as the card’s lead. Parts with nothing to show are skipped, and the card hides when nothing has a value.": "En linje uten feltnavn vises stort, som kortets hovedlinje. Deler uten verdi hoppes over, og kortet skjules når ingenting har en verdi.",
+  "Save card": "Lagre kort",
 } as const;
 
 /**
