@@ -57,6 +57,33 @@ export function playbackPosition(entity: Entity, now: number) {
   const elapsed = entity.state === "playing" && Number.isFinite(updated) ? Math.max(0, (now - updated) / 1000) : 0;
   return Math.max(0, Math.min(duration || Infinity, position + elapsed));
 }
+/** How long a pressed Sonos control waits for Home Assistant to report its result before it gives up. */
+export const SONOS_CONFIRM_MS = 10_000;
+export type SonosConfirm = (players: Entity[]) => boolean;
+export type VolumeChange = { entityId: string; volume: number };
+/** Reports when every speaker shows the volume it was sent; Sonos reports whole percentages. */
+export const volumesConfirmed = (changes: VolumeChange[]): SonosConfirm => players => changes.every(change => {
+  const player = players.find(item => item.entityId === change.entityId);
+  const reported = player && volumePercent(player);
+  return reported !== undefined && Math.abs(reported - change.volume * 100) <= 1;
+});
+/**
+ * Describes the reported state that proves a command took effect, so its control can keep spinning until then.
+ * Commands without a reported result (sleep timer, queue and library actions) return undefined and finish on acceptance.
+ */
+export function sonosConfirmation(player: Entity, action: string, value?: unknown): SonosConfirm | undefined {
+  const current = (players: Entity[]) => players.find(item => item.entityId === player.entityId);
+  const track = (entity: Entity) => JSON.stringify(["media_content_id", "media_title", "queue_position", "media_position_updated_at"].map(name => entity.attributes[name]));
+  switch (action) {
+    case "media_play": return players => current(players)?.state === "playing";
+    case "media_pause": case "media_stop": return players => { const state = current(players)?.state; return !!state && state !== "playing"; };
+    case "media_next_track": case "media_previous_track": { const before = track(player); return players => { const entity = current(players); return !!entity && track(entity) !== before; }; }
+    case "shuffle_set": return players => current(players)?.attributes.shuffle === value;
+    case "repeat_set": return players => current(players)?.attributes.repeat === value;
+    case "select_source": return players => current(players)?.attributes.source === value;
+    case "volume_mute": return players => current(players)?.attributes.is_volume_muted === value;
+  }
+}
 export const mediaTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 export function mediaArtwork(item: MediaItem, entityId: string) {
   if (!item.thumbnail) return undefined;

@@ -1063,3 +1063,6 @@ fieldset.settings-card > legend + * { clear: both; }
 @media (forced-colors: active) {
   :is(.family-week-table col, .week-ribbon > :not(.is-today), .family-day-date)[data-weekend] { background: none; }
 }
+
+/* A pressed button stays at full strength while its command runs; its spinner signals the wait. Unlayered to beat the disabled utility. */
+button[aria-busy="true"]:disabled { opacity: 1; }

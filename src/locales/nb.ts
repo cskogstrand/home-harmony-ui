@@ -480,6 +480,7 @@ export const nb = {
   "Speakers are offline. Controls will return when Home Assistant reconnects.": "Høyttalerne er frakoblet. Kontrollene blir tilgjengelige når Home Assistant kobler til igjen.",
   "The group coordinator is unavailable. Select another room or check the group in Sonos.": "Høyttaleren som styrer gruppen er utilgjengelig. Velg et annet rom eller sjekk gruppen i Sonos.",
   "Some speakers did not respond. Check each room’s reported volume before trying again.": "Noen høyttalere svarte ikke. Sjekk volumet i hvert rom før du prøver igjen.",
+  "The speakers have not reported the change yet. Check the player before trying again.": "Høyttalerne har ikke bekreftet endringen ennå. Sjekk spilleren før du prøver igjen.",
   "Some speakers did not respond. Check each room’s mute setting before trying again.": "Noen høyttalere svarte ikke. Sjekk dempingen i hvert rom før du prøver igjen.",
   "Now playing": "Spiller nå",
   "Group volume": "Gruppevolum",

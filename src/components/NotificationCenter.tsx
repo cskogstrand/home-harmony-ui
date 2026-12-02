@@ -168,7 +168,7 @@ function ShoppingAction({ action, preview }: { action: NotificationRule["shoppin
     }
   };
   return <div className="mt-3 grid justify-items-start gap-1">
-    <Button type="button" variant="outline" className="max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!!preview || !writable || busy} onClick={add}>{t("Add {item} to shopping list", { item: action.item })}</Button>
+    <Button type="button" variant="outline" className="max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!!preview || !writable} loading={busy} onClick={add}>{t("Add {item} to shopping list", { item: action.item })}</Button>
     <small role="status">{busy ? t("Updating list…") : !preview && !writable ? t("List unavailable") : t(feedback)}</small>
   </div>;
 }

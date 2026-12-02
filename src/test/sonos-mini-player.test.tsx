@@ -122,12 +122,14 @@ it("shows separate groups once, names their tracks and changes only the selected
   view.rerender(content());
   expect(within(mini()).getByRole("button", { name: "Choose a speaker" })).toHaveTextContent("Demo studio");
 });
-it("shares balanced group volume, pending guards and partial-error feedback", async () => {
+it("shares balanced group volume, keeps other controls usable while it is pending, and reports partial errors", async () => {
   let reject: (error: Error) => void;
   mocks.app.command.mockImplementation(id => id === "media_player.kitchen" ? new Promise((_, fail) => { reject = fail; }) : Promise.resolve());
   render(content());
   fireEvent.keyDown(within(mini()).getByRole("slider", { name: "Group volume" }), { key: "ArrowRight" });
-  expect(within(mini()).getByRole("button", { name: "Pause" })).toBeDisabled();
+  expect(within(mini()).getByRole("button", { name: "Pause" })).toBeEnabled();
+  expect(within(mini()).getByRole("slider", { name: "Group volume" })).not.toHaveAttribute("data-disabled");
+  await act(async () => {});
   await act(async () => reject(new Error("Example failure")));
   expect(mocks.app.command.mock.calls).toEqual([["media_player.lounge", "volume_set", .21], ["media_player.kitchen", "volume_set", .41]]);
   expect(within(mini()).getByRole("alert")).toHaveTextContent("Some speakers did not respond");

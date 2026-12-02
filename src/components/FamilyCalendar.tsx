@@ -105,6 +105,6 @@ export function HomeAssistantCalendar({ data, hasVisiblePlans = !!data.events.le
   return <div className="page-note space-y-2">
     {data.loading && <p role="status">{t("Loading plans…")}</p>}
     {data.errors.map(error => <p role="alert" key={message(error)}>{message(error)}</p>)}
-    {homeOnline && !!data.errors.length && <Button variant="outline" disabled={data.loading} onClick={data.refresh}>{t("Retry")}</Button>}
+    {homeOnline && !!data.errors.length && <Button variant="outline" loading={data.loading} onClick={data.refresh}>{t("Retry")}</Button>}
   </div>;
 }

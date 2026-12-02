@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import Sonos from "@/pages/Sonos";
 import { musicFolder, sonosEntities, sonosServices } from "./sonos-fixtures";
 import { MessageError } from "@/lib/i18n";
+import { restoreRealTimers } from "./timers";
 
 const mocks = vi.hoisted(() => ({ app: null }));
 vi.mock("@/contexts/AppContext", () => ({ useApp: () => mocks.app }));
@@ -16,7 +17,7 @@ beforeEach(() => {
   mocks.app = { currentHome: { entities: sonosEntities(), areas: [], devices: [] }, homeOnline: true, connectionStatus: "connected", services: sonosServices, commands: {},
     command: vi.fn().mockResolvedValue(undefined), browseMedia: vi.fn().mockResolvedValue(musicFolder()), sonosQueue: vi.fn().mockResolvedValue([{ media_title: "Demo first", media_artist: "Example band", media_content_id: "first" }, { media_title: "Demo second", media_content_id: "second" }]) };
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { restoreRealTimers(); cleanup(); vi.unstubAllGlobals(); });
 it("controls the coordinator when a follower is selected, with per-room volume targets", async () => {
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Pause" }));
@@ -31,6 +32,55 @@ it("controls the coordinator when a follower is selected, with per-room volume t
   openMusic();
   fireEvent.click(await screen.findByRole("button", { name: "Play Sunday selections" }));
   await waitFor(() => expect(mocks.app.command).toHaveBeenCalledWith("media_player.lounge", "play_media", { media_content_id: "FV:2/1", media_content_type: "favorite_item_id", enqueue: "replace" }));
+});
+it("disables only the pressed control and spins until Home Assistant reports the result", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const view = mount();
+  const next = screen.getByRole("button", { name: "Next track" });
+  fireEvent.click(next); fireEvent.click(next); fireEvent.click(next);
+  expect(next).toBeDisabled();
+  expect(next).toHaveAttribute("aria-busy", "true");
+  expect(next.querySelector(".motion-safe\\:animate-spin")).not.toBeNull();
+  const pause = screen.getByRole("button", { name: "Pause" });
+  expect(pause).toBeEnabled();
+  fireEvent.click(pause);
+  await act(async () => {});
+  expect(mocks.app.command.mock.calls).toEqual([["media_player.lounge", "media_next_track", undefined], ["media_player.lounge", "media_pause", undefined]]);
+  // Accepted is not enough: both controls keep spinning until the reported state changes.
+  expect(next).toHaveAttribute("aria-busy", "true");
+  expect(pause).toHaveAttribute("aria-busy", "true");
+  const lounge = mocks.app.currentHome.entities[0];
+  mocks.app = { ...mocks.app, currentHome: { ...mocks.app.currentHome, entities: [{ ...lounge, state: "paused", attributes: { ...lounge.attributes, media_title: "The next song" } }, ...mocks.app.currentHome.entities.slice(1)] } };
+  view.rerender(<MemoryRouter initialEntries={["/sonos?player=media_player.kitchen"]}><Sonos /></MemoryRouter>);
+  expect(screen.getByRole("button", { name: "Next track" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Play" })).not.toHaveAttribute("aria-busy");
+  restoreRealTimers();
+});
+it("gives up waiting after ten seconds and says the speakers have not reported the change", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Pause" })).toHaveAttribute("aria-busy", "true");
+  await act(async () => { vi.advanceTimersByTime(10_000); });
+  expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("have not reported the change");
+  restoreRealTimers();
+});
+it("lets volume be adjusted again while pending and sends only the newest level after the current one", async () => {
+  let accept = () => {};
+  mocks.app.command = vi.fn(() => new Promise<void>(resolve => { accept = resolve; }));
+  mount(); openGroup();
+  const slider = screen.getByRole("slider", { name: "Volume for Demo kitchen" });
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  await act(async () => {});
+  expect(slider).not.toHaveAttribute("data-disabled");
+  expect(mocks.app.command.mock.calls).toEqual([["media_player.kitchen", "volume_set", .41]]);
+  await act(async () => accept());
+  expect(mocks.app.command.mock.calls.at(-1)).toEqual(["media_player.kitchen", "volume_set", .43]);
+  expect(mocks.app.command).toHaveBeenCalledTimes(2);
 });
 it("groups only after Apply, keeps the coordinator selected and disables unavailable speakers", async () => {
   mount(); openGroup();

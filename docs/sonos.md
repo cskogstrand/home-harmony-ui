@@ -65,6 +65,8 @@ The speaker settings dialog also contains sleep timer choices of 15, 30, 60 or 9
 
 Controls depend on Home Assistant's reported feature flags and registered services. Queue access requires `sonos.get_queue` with response support; queue playback and removal require their corresponding services. Missing capabilities are disabled or explained. Offline controls remain disabled until fresh state returns. Credentials stay on the server, and physical commands are never replayed after a connection loss.
 
+A pressed control shows a spinner and ignores further presses until the speakers report its result, such as the new playback state, track, shuffle, repeat, source, mute or volume. Other controls stay usable; commands to one speaker are sent in order. Volume can be adjusted again while a change is pending: the newest level replaces any level not yet sent. If no result is reported within ten seconds, the spinner stops and the player asks you to check it before trying again.
+
 This controller uses the native Sonos integration. Music Assistant-specific search/queues, creating or editing saved playlists, and persistent named group presets are outside this page. Those remain in the Sonos app or their owning integration.
 
 Automated tests cover validation, coordinator targeting, grouping, partial volume failures, queue indexing and stale responses. Browser checks use fictional speakers across desktop, phone, portrait, dark mode and Norwegian Bokmål. Real Sonos hardware and streaming-service playback still need validation in the household's Home Assistant installation.

@@ -49,7 +49,7 @@ export function ConfigurationBackup() {
       }} />
     </div>
     <div className="flex flex-wrap gap-2">
-      {shared.state.error && <Button variant="outline" disabled={shared.state.saving} onClick={() => { void shared.store.retry().catch(() => {}); }}>{t("Retry storage")}</Button>}
+      {shared.state.error && <Button variant="outline" loading={shared.state.saving} onClick={() => { void shared.store.retry().catch(() => {}); }}>{t("Retry storage")}</Button>}
       <Button variant="ghost" disabled={shared.state.saving} onClick={() => setReload(true)}>{t("Load shared version")}</Button>
     </div>
     {error && <p role="alert" className="text-destructive">{message(error)}</p>}

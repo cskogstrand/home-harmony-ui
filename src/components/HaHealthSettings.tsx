@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpCircle, BellRing, DatabaseBackup, ExternalLink, Wrench } from "lucide-react";
+import { ArrowUpCircle, BellRing, DatabaseBackup, ExternalLink, LoaderCircle, Wrench } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { useFamily } from "@/contexts/FamilyContext";
 import { useHaHealth } from "@/contexts/HaHealthContext";
@@ -105,7 +105,7 @@ function Notifications() {
         <NotificationText text={notification.message} />
         <Button type="button" variant="outline" size="sm" className="health-action" disabled={busy[notification.id]} aria-busy={busy[notification.id] || undefined}
           aria-label={t("Dismiss {title}", { title: notification.title ?? t("Notification") })} onClick={() => void dismiss(notification)}>
-          {busy[notification.id] ? t("Dismissing…") : t("Dismiss")}
+          {busy[notification.id] && <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />}{busy[notification.id] ? t("Dismissing…") : t("Dismiss")}
         </Button>
         {errors[notification.id] && <p role="alert" className="text-destructive">{t(errors[notification.id] as MessageKey)}</p>}
       </li>)}</ul>}

@@ -1,6 +1,7 @@
 import type { Message } from "@/lib/i18n";
 import { useI18n } from "@/hooks/use-i18n";
 import { useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -42,6 +43,7 @@ export function ConfirmDialog({
           <AlertDialogCancel disabled={pending}>{message(cancelLabel)}</AlertDialogCancel>
           <AlertDialogAction
             disabled={disabled || pending}
+            aria-busy={pending || undefined}
             onClick={async event => {
               event.preventDefault();
               if (disabled || inFlight.current) return;
@@ -53,7 +55,7 @@ export function ConfirmDialog({
             }}
             className={destructive ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
           >
-            {message(pending ? pendingLabel : confirmLabel)}
+            {pending && <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />}{message(pending ? pendingLabel : confirmLabel)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

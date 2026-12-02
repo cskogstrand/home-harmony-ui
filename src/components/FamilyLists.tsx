@@ -417,7 +417,7 @@ export function HomeAssistantList({ preferenceId, member, kind, limit, homeworkP
     </div>}
     {!online ? (homeOnline || school) && <p className="empty-note">{homeOnline ? t("This to-do list is unavailable. Check it in Home Assistant or select another list in Home settings.") : t("List items unavailable.")}</p> : <>
       {loading && !hasResult && <p role="status" className="page-note">{t("Loading to-do items…")}</p>}
-      {hasResult && (result.error ? <div className="space-y-2"><p role="alert">{message(result.error)}</p><Button variant="outline" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t("Retry")}</Button></div> : <>
+      {hasResult && (result.error ? <div className="space-y-2"><p role="alert">{message(result.error)}</p><Button variant="outline" loading={busy} onClick={() => setRefresh(n => n + 1)}>{t("Retry")}</Button></div> : <>
         {!school && !homeworkPreview && <p className="list-progress">{t(kind === "shopping" ? "{done} of {total} picked up" : "{done} of {total} done", { done: completed.length, total: items.length })}</p>}
         <div className="checklist"><AnimatePresence initial={false} mode="popLayout" custom={presence}>{shown.map(row)}</AnimatePresence></div>
         <AnimatePresence initial={false} mode="popLayout">{(homeworkPreview ? !shown.length : !pending.length && !heldCompletions.size) && <ListEmptyNote key="empty" text={t(emptyMessage)} />}</AnimatePresence>

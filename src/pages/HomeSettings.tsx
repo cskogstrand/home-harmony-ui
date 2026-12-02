@@ -2,7 +2,7 @@ import { msg, type Message } from "@/lib/i18n";
 import { useI18n } from "@/hooks/use-i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, X, CloudSun, Wifi, Users, BookOpen, CalendarDays, ListChecks, House, Trash2, Eye, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, X, CloudSun, Wifi, Users, BookOpen, CalendarDays, ListChecks, House, Trash2, Eye, SlidersHorizontal, LoaderCircle } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { useFamily, type TodoListKind } from "@/contexts/FamilyContext";
 import { SettingsPanels } from "@/components/SettingsPanels";
@@ -129,7 +129,7 @@ export default function HomeSettings({ section, guided = false }: { guided?: boo
       <section className="glow-panel grid gap-3" id="connection">
         {!guided && <PanelHeading icon={Wifi} title={t("Home Assistant connection")} />}
         {(!guided || !homeOnline) && <p className="break-all">{t("Home Assistant: {value1}", { value1: haUrl || t(busy ? "Loading server configuration…" : "Server address unavailable") })}</p>}
-        {(!guided || !homeOnline) && <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void connect()}>{busy ? t("Connecting…") : t("Reconnect")}</Button>{!guided && <Button variant="outline" onClick={() => setConfirmation({ title: msg("Disconnect Home Assistant?"), description: msg("Pause live controls in this tab until you reconnect or reload? Shared settings remain available."), confirmLabel: msg("Disconnect"), onConfirm: disconnect })}>{t("Disconnect")}</Button>}</div>}
+        {(!guided || !homeOnline) && <div className="flex flex-wrap gap-2"><Button disabled={busy} aria-busy={busy || undefined} onClick={() => void connect()}>{busy && <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />}{busy ? t("Connecting…") : t("Reconnect")}</Button>{!guided && <Button variant="outline" onClick={() => setConfirmation({ title: msg("Disconnect Home Assistant?"), description: msg("Pause live controls in this tab until you reconnect or reload? Shared settings remain available."), confirmLabel: msg("Disconnect"), onConfirm: disconnect })}>{t("Disconnect")}</Button>}</div>}
         <p role="status" className="page-note">{homeOnline && guided ? t("Home Assistant connected") : t("Connection: {value1}", { value1: message(connectionStatus) })}</p>
         {!homeOnline && !busy && <p className="page-note">{t("Set your Home Assistant address and token in the HAOS app’s Configuration tab, or the dashboard server’s .env file. The token stays on the server.")}</p>}
         {connectionError && <p role="alert" className="text-destructive">{message(connectionError)}</p>}
