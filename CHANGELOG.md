@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.5
+
+<!-- release-source: 3e520eb83ed0ac314d5f427b55af52471d54b819 -->
+
+- feat: show spinners on pending buttons and confirm Sonos commands
+
 ## 0.11.4
 
 <!-- release-source: ed04e6c671a1054edf96844869882594d9ea7d04 -->
