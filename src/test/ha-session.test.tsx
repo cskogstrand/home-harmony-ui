@@ -2546,7 +2546,7 @@ it.each(["/settings/automations", "/devices", "/devices/automation.sunset", "/ar
   expect(ha.callService).toHaveBeenCalledExactlyOnceWith(conn, "automation", "turn_off", {}, { entity_id: "automation.sunset" });
 });
 
-it("asks before running an automation from Settings, shows progress and never replays a failed run", async () => {
+it("asks before running an automation from Settings, closes once sent, shows progress and never replays a failed run", async () => {
   vi.mocked(ha.getServices).mockResolvedValue({ ...services, automation: { ...services.automation, trigger: { fields: {} } } });
   window.history.replaceState(null, "", "/settings/automations?auth_callback=1&code=fixture&state=fixture");
   render(<App />);
@@ -2562,10 +2562,13 @@ it("asks before running an automation from Settings, shows progress and never re
   vi.mocked(ha.callService).mockReturnValueOnce(outcome.promise);
   fireEvent.click(run);
   await confirmAction("Confirm");
-  expect(screen.getByRole("alertdialog")).toHaveAttribute("aria-busy", "true");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   expect(ha.callService).toHaveBeenCalledExactlyOnceWith(conn, "automation", "trigger", {}, { entity_id: "automation.sunset" });
+  const controller = run.closest(".command-controller") as HTMLElement;
+  expect(controller).toHaveAttribute("aria-busy", "true");
+  expect(within(controller).getByText("Command in progress")).toBeInTheDocument();
   await act(async () => outcome.reject(new Error("Permission denied")));
-  expect(within(screen.getByRole("alertdialog")).getByRole("alert")).toHaveTextContent("Home Assistant rejected");
+  expect(within(controller).getByRole("alert")).toHaveTextContent("Home Assistant rejected");
   act(() => conn.emit("disconnected"));
   act(() => conn.emit("ready"));
   act(() => conn.entityCallback?.({ ...states }));
