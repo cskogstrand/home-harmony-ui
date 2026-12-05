@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.6
+
+<!-- release-source: f8c8851809245f606297f14c666c3985abc8dcf8 -->
+
+- feat: name the cause of notification source failures
+- fix: close the automation confirmation as soon as the command is sent
+- fix: close the scene confirmation as soon as activation is sent
+- fix: close the script confirmation as soon as the run is sent
+
 ## 0.11.5
 
 <!-- release-source: 3e520eb83ed0ac314d5f427b55af52471d54b819 -->
