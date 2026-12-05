@@ -15,7 +15,7 @@ const wraps = /min-width: 0;[^;]*overflow-wrap: anywhere/;
 
 it("wraps rule names in the waiting and source-error notes", () => {
   expect(centerSource).toMatch(/<p className="page-note notification-waiting">\{t\("Waiting for a reading for \{rules\}\."/);
-  expect(declarations(notificationsCss, ".notification-source-error > p, .notification-waiting")).toMatch(wraps);
+  expect(declarations(notificationsCss, ".notification-source-issue > p, .notification-waiting")).toMatch(wraps);
 });
 
 it("wraps long entity names and states in the availability list", () => {

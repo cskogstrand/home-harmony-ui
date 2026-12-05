@@ -8,11 +8,17 @@ import { available, calendarBoundary } from "@/lib/ha-model";
 import { canSubscribeEvent } from "@/lib/ha-permissions";
 import type { CalendarEvent } from "@/types/api";
 import { useSharedConfiguration } from "./SharedConfigurationContext";
+import { useHaHealth } from "./HaHealthContext";
+import { actionableRepairs, type RepairIssue } from "@/lib/ha-health";
+import type { Entity } from "@/types/api";
+import type { NotificationSourceIssue } from "./NotificationContext";
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { currentHome, connectionStatus, homeOnline, userIsAdmin, watchEvents, watchCalendarEvents } = useApp();
   const shared = useSharedConfiguration();
   const { notifications: settings, today } = useFamily();
+  const health = useHaHealth();
+  const repairs = health.repairs.status === "ready" ? actionableRepairs(health.repairs.value) : [];
   const [engine] = useState(() => new NotificationEngine());
   const [previewStartedAt, setPreviewStartedAt] = useState<number>();
   const [notifications, setNotifications] = useState<HomeNotification[]>([]);
@@ -67,6 +73,18 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [homeOnline, calendarIds, today, currentHome.timeZone, watchCalendarEvents, refresh]);
   const errors = new Set<string>();
+  // Why each failing source fails, grouped so one expired sign-in names every rule it breaks once.
+  const issues = new Map<string, NotificationSourceIssue>();
+  const fail = (rule: string, kind: NotificationSourceIssue["kind"], entity?: Entity) => {
+    errors.add(rule);
+    const repair = entity && repairFor(repairs, entity);
+    const key = repair ? `repair:${repair.domain}:${repair.issueId}` : entity?.configEntryId ? `${kind}:${entity.configEntryId}` : kind;
+    const issue = issues.get(key) ?? { key, kind: repair ? "repair" : kind, repair, configEntryId: entity?.configEntryId, rules: [], sources: [] };
+    if (!issue.rules.includes(rule)) issue.rules.push(rule);
+    const source = entity && (entity.device?.name_by_user || entity.device?.name || entity.name);
+    if (source && !issue.sources.includes(source)) issue.sources.push(source);
+    issues.set(key, issue);
+  };
   const waitingRules = new Set<string>();
   const adminRules = new Set<string>();
   for (const rule of rules) {
@@ -74,17 +92,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     for (const trigger of notificationTriggers(rule)) {
       if (trigger.type === "ha-event") {
         if (!allowed(trigger.eventType)) adminRules.add(rule.title);
-        else if (eventErrors.includes(trigger.eventType)) errors.add(rule.title);
+        else if (eventErrors.includes(trigger.eventType)) fail(rule.title, "read");
         continue;
       }
       const entity = notificationEntity(currentHome.entities, trigger.entity);
-      if (!entity || entity.state === "missing") errors.add(rule.title);
+      if (!entity) fail(rule.title, "not-found");
+      else if (entity.state === "missing") fail(rule.title, entity.configEntryId ? "unavailable" : "not-found", entity);
       else if (trigger.type === "calendar") {
-        if (entity.domain !== "calendar" || calendars[entity.entityId] === null) errors.add(rule.title);
+        if (entity.domain !== "calendar") fail(rule.title, "not-found");
+        else if (calendars[entity.entityId] === null) fail(rule.title, available(entity) ? "read" : "unavailable", entity);
       } else if (trigger.type === "state" && !trigger.attribute && trigger.operator === "eq" && ["unknown", "unavailable"].includes(trigger.value)) continue;
       else if (entity.state === "unknown") {
         if (trigger.type === "state") waitingRules.add(rule.title);
-      } else if (!available(entity)) errors.add(rule.title);
+      } else if (!available(entity)) fail(rule.title, "unavailable", entity);
       else if (trigger.type === "state" && trigger.attribute && entity.attributes[trigger.attribute] == null) waitingRules.add(rule.title);
     }
   }
@@ -96,9 +116,20 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     : errors.size ? "Some notification sources are unavailable"
     : evaluatedSettings !== settings || awaitingSources ? "Checking notifications…" : waitingRules.size ? "Waiting for notification readings" : undefined;
   return <NotificationContext.Provider value={{ statusMessage, notifications: homeOnline && settings.enabled ? notifications : [], errors: homeOnline && settings.enabled ? [...errors] : [],
+    sourceIssues: homeOnline && settings.enabled ? [...issues.values()] : [],
     waitingRules: homeOnline && settings.enabled ? [...waitingRules] : [], adminRules: homeOnline && settings.enabled ? [...adminRules] : [],
-    dismiss: id => { engine.dismiss(id); publish(engine.list()); }, camera: (id, open) => { engine.camera(id, open); publish(engine.list()); }, retry: () => setRefresh(value => value + 1),
+    dismiss: id => { engine.dismiss(id); publish(engine.list()); }, camera: (id, open) => { engine.camera(id, open); publish(engine.list()); }, retry: () => { setRefresh(value => value + 1); health.refresh(); },
   }}>
     <NotificationDebugContext.Provider value={{ previewStartedAt, setPreviewStartedAt }}>{children}</NotificationDebugContext.Provider>
   </NotificationContext.Provider>;
+}
+
+/**
+ * The open Home Assistant repair behind an unavailable entity: one naming its config entry (such as an expired sign-in,
+ * `config_entry_reauth_<domain>_<entry id>`), else an error raised by or for its integration.
+ */
+function repairFor(repairs: readonly RepairIssue[], entity: Entity) {
+  const { configEntryId: entry, integration } = entity;
+  return (entry ? repairs.find(issue => issue.issueId.includes(entry)) : undefined)
+    ?? (integration ? repairs.find(issue => issue.integration === integration || issue.domain === integration) : undefined);
 }

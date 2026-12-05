@@ -3,9 +3,10 @@
 .notification-presence { display: flow-root; }
 .notification-slot { grid-column: 1 / -1; min-width: 0; overflow-anchor: none; }
 .notification-slot:empty { display: none; }
-.notification-source-error { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; font-size: var(--type-label); }
+.notification-source-error { display: grid; gap: .5rem; font-size: var(--type-label); }
+.notification-source-issue, .notification-source-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .notification-source-error:has(+ .notification-board-layout) { margin-bottom: .5rem; }
-.notification-source-error > p, .notification-waiting { min-width: 0; overflow-wrap: anywhere; }
+.notification-source-issue > p, .notification-waiting { min-width: 0; overflow-wrap: anywhere; }
 .notification-editor-layout { display: flex; flex-direction: column; gap: 1.5rem; min-height: 0; flex: 1; overflow-y: auto; scroll-padding-block: .25rem; }
 .notification-editor-fields { min-width: 0; padding: .25rem; display: flex; flex-direction: column; gap: .625rem; }
 .notification-editor-section.settings-card { padding: 0; }

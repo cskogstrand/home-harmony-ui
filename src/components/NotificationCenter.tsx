@@ -3,11 +3,12 @@ import { PanelTitle } from "@/components/PanelTitle";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { Link, useLocation } from "react-router-dom";
-import { Bell, Camera, ChevronRight, Clock3, Image, ImageOff, ListChecks, Pin, VideoOff, X } from "lucide-react";
+import { Bell, Camera, ChevronRight, Clock3, ExternalLink, Image, ImageOff, ListChecks, Pin, VideoOff, X } from "lucide-react";
 import { configuredCamera } from "../../shared/cameras";
 import { useSharedConfiguration } from "@/contexts/SharedConfigurationContext";
 import { CameraPersonSnapshot } from "./CameraPersonSnapshot";
-import { NotificationDebugContext, useNotifications } from "@/contexts/NotificationContext";
+import { NotificationDebugContext, useNotifications, type NotificationSourceIssue } from "@/contexts/NotificationContext";
+import { fallbackRepairTitle } from "@/lib/ha-health";
 import { usePageActive } from "@/contexts/PageActivityContext";
 import { useApp } from "@/contexts/AppContext";
 import { useFamily } from "@/contexts/FamilyContext";
@@ -470,7 +471,7 @@ export function NotificationList({ compact = false, presentation }: { compact?: 
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { observer.disconnect(); window.removeEventListener("scroll", onScroll); };
   }, [active, compact, pathname]);
-  const { notifications: allNotifications, errors, waitingRules, adminRules, statusMessage, retry, dismiss, camera } = useNotifications();
+  const { notifications: allNotifications, errors, sourceIssues, waitingRules, adminRules, statusMessage, retry, dismiss, camera } = useNotifications();
   const { previewStartedAt } = useContext(NotificationDebugContext);
   const previewAll = compact && pathname === "/" && previewStartedAt !== undefined;
   const [selectedId, select] = useState<string>();
@@ -487,7 +488,11 @@ export function NotificationList({ compact = false, presentation }: { compact?: 
   const selected = active && selectedId ? eligible.find(item => item.id === selectedId) : undefined;
   if (selectedId && !selected) select(undefined);
   if (!active) return null;
-  const sourceErrors = !!errors.length && <div ref={errorRow} role="status" className="notification-source-error"><p>{t("Could not read sources for {rules}.", { rules: errors.join(", ") })}</p><Link className="text-link min-h-11" to="/settings/notifications">{t("Notification settings")}</Link><Button variant="outline" onClick={retry}>{t("Retry")}</Button></div>;
+  const issues: NotificationSourceIssue[] = sourceIssues?.length ? sourceIssues : [{ key: "read", kind: "read", rules: errors, sources: [] }];
+  const sourceErrors = !!errors.length && <div ref={errorRow} role="status" className="notification-source-error">
+    {issues.map(issue => <SourceIssue key={issue.key} issue={issue} retry={retry} />)}
+    <div className="notification-source-actions"><Link className="text-link min-h-11" to="/settings/notifications">{t("Notification settings")}</Link><Button variant="outline" onClick={retry}>{t("Retry")}</Button></div>
+  </div>;
   if (!compact) return <NotificationSurface items={allNotifications} compact={false} presentation={style}>
     {sourceErrors}
     {!!waitingRules?.length && <p className="page-note notification-waiting">{t("Waiting for a reading for {rules}.", { rules: waitingRules.join(", ") })}</p>}
@@ -587,4 +592,38 @@ export function NotificationCameraContent({ item, presentation, preview, entitie
       event.preventDefault();
       if (onReturn) onReturn(); else returnToNotification(returnFocus.current);
     }}>{content}</DialogContent>;
+}
+
+/**
+ * One reason notification sources fail, with what fixes it: Home Assistant's own repair title (such as an expired sign-in)
+ * and a link to the integration there; for an unavailable integration, Reload for an administrator.
+ */
+function SourceIssue({ issue, retry }: { issue: NotificationSourceIssue; retry: () => void }) {
+  const { t } = useI18n();
+  const haUrl = useApp(app => app.haUrl);
+  const admin = useApp(app => app.userIsAdmin) === true;
+  const reloadIntegration = useApp(app => app.reloadIntegration);
+  const [reload, setReload] = useState<"idle" | "pending" | "sent" | "failed">("idle");
+  const { repair, rules: names, sources } = issue;
+  const rules = names.join(", ");
+  const reauth = repair?.translationKey === "config_entry_reauth";
+  const text = repair ? t("{problem}. Affects {rules}.", { rules, problem: repair.title
+      ?? (reauth ? t("Authentication expired for {name}", { name: repair.placeholders.name ?? repair.integration ?? repair.domain }) : fallbackRepairTitle(repair)) })
+    : issue.kind === "unavailable" ? t("Unavailable in Home Assistant: {sources}. Affects {rules}.", { rules, sources: sources.join(", ") })
+    : issue.kind === "not-found" ? t("The source for {rules} no longer exists in Home Assistant. Choose another in notification settings.", { rules })
+    : t("Could not read sources for {rules}.", { rules });
+  const canReload = admin && !reauth && !!issue.configEntryId && typeof reloadIntegration === "function" && (issue.kind === "unavailable" || !!repair);
+  const run = () => {
+    if (!issue.configEntryId) return;
+    setReload("pending");
+    reloadIntegration(issue.configEntryId).then(() => { setReload("sent"); retry(); }, () => setReload("failed"));
+  };
+  const integrationPath = repair?.integration ? `/config/integrations/integration/${encodeURIComponent(repair.integration)}` : "/config/repairs";
+  return <div className="notification-source-issue">
+    <p>{text}</p>
+    {repair && haUrl && <a className="text-link min-h-11" href={`${haUrl}${integrationPath}`} target="_blank" rel="noreferrer">{t("Open in Home Assistant")}<ExternalLink size={16} aria-label={t("Opens in a new tab")} /></a>}
+    {canReload && <Button variant="outline" disabled={reload === "pending"} onClick={run}>{t(reload === "pending" ? "Reloading integration…" : "Reload integration")}</Button>}
+    {reload === "sent" && <p>{t("Home Assistant reloaded the integration.")}</p>}
+    {reload === "failed" && <p>{t("Home Assistant did not reload the integration. Check it in Home Assistant and try again.")}</p>}
+  </div>;
 }

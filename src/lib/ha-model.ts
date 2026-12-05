@@ -276,7 +276,7 @@ export function mapHome(states: EntityStates, registries: Registries, instance: 
         name: deviceLabel && name.replace(/\s+/g, " ").trim() === `${deviceLabel} ${deviceLabel}` ? deviceLabel : name,
         state: state?.state ?? "missing", stateLabel: state?.state ? stateLabels?.[state.state] : undefined, stateLabels,
         kindLabel: translations[`component.${domain}.entity_component.${String(state?.attributes.device_class ?? "_")}.name`] || translations[`component.${domain}.entity_component._.name`] || undefined,
-        displayPrecision: numberValue(entry?.options?.sensor?.display_precision) ?? numberValue(entry?.options?.sensor?.suggested_display_precision), attributes: state?.attributes ?? {}, areaId, device, category: entry?.entity_category, integration: entry?.platform,
+        displayPrecision: numberValue(entry?.options?.sensor?.display_precision) ?? numberValue(entry?.options?.sensor?.suggested_display_precision), attributes: state?.attributes ?? {}, areaId, device, category: entry?.entity_category, integration: entry?.platform, configEntryId: entry?.config_entry_id ?? undefined,
         registryName: entry?.translation_key || entry?.original_name || undefined, uniqueId: entry?.unique_id,
         lastChanged: state?.last_changed, lastUpdated: state?.last_updated,
       };

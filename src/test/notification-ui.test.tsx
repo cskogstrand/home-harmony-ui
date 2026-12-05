@@ -13,6 +13,8 @@ import { NotificationBell, NotificationCamera, NotificationList } from "@/compon
 import { NotificationContext } from "@/contexts/NotificationContext";
 import { PageActivityContext } from "@/contexts/PageActivityContext";
 import { NotificationProvider } from "@/contexts/NotificationProvider";
+import { HaHealthContext, noHealth } from "@/contexts/HaHealthContext";
+import type { RepairIssue } from "@/lib/ha-health";
 import { emptyRegistries, mapHome } from "@/lib/ha-model";
 import { emptyConfiguration, emptyPlanner } from "../../shared/configuration";
 import { notificationIcons, notificationRuleSchema } from "../../shared/notifications";
@@ -920,10 +922,42 @@ it("keeps an unknown state reading off Today and names the waiting rule in Notif
   expect(screen.getByText("Waiting for a reading for Example cycle.")).toHaveClass("notification-waiting");
   reading("unavailable");
   view.rerender(content(false));
-  expect(screen.getByText("Could not read sources for Example cycle.")).toBeVisible();
+  expect(screen.getByText("Unavailable in Home Assistant: Example. Affects Example cycle.")).toBeVisible();
   reading("idle");
   view.rerender(content(true));
   expect(screen.getByRole("link", { name: "Notifications" })).toBeVisible();
+});
+
+it("names an expired integration sign-in instead of a generic source error, and offers Reload for an unavailable integration", async () => {
+  const rule = (title: string, entity: string) => notificationRuleSchema.parse({ ...cameraRule(), id: title, title, kind: "current",
+    trigger: { type: "state", entity: `home|${entity}`, operator: "eq", value: "on" } });
+  mocks.family.notifications = { ...emptyPlanner().notifications, enabled: true, rules: [rule("Example cycle", "example-remaining"), rule("Example refill", "example-refill")] };
+  mocks.app.currentHome = mapHome({
+    "sensor.example_remaining": state("sensor.example_remaining", "unavailable"), "binary_sensor.example_refill": state("binary_sensor.example_refill", "unavailable"),
+  }, { ...emptyRegistries, devices: [{ id: "example-device", name: "Example appliance" }], entities: [
+    { id: "example-remaining", entity_id: "sensor.example_remaining", platform: "example_cloud", config_entry_id: "example-entry", device_id: "example-device" },
+    { id: "example-refill", entity_id: "binary_sensor.example_refill", platform: "example_cloud", config_entry_id: "example-entry", device_id: "example-device" },
+  ] }, "home");
+  const reloadIntegration = vi.fn().mockResolvedValue(undefined);
+  Object.assign(mocks.app, { haUrl: "http://ha.example", reloadIntegration });
+  const health = (repairs: RepairIssue[]) => ({ ...noHealth, repairs: { status: "ready" as const, value: repairs } });
+  const reauth: RepairIssue = { domain: "homeassistant", integration: "example_cloud", issueId: "config_entry_reauth_example_cloud_example-entry", severity: "error", ignored: false,
+    translationKey: "config_entry_reauth", placeholders: { name: "Example Cloud" }, title: "Authentication expired for Example Cloud" };
+  const content = (repairs: RepairIssue[]) => <MemoryRouter><HaHealthContext.Provider value={health(repairs)}><NotificationProvider><NotificationList compact /></NotificationProvider></HaHealthContext.Provider></MemoryRouter>;
+  const view = render(content([reauth]));
+  expect(screen.getByText("Authentication expired for Example Cloud. Affects Example cycle, Example refill.")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Open in Home Assistant/ })).toHaveAttribute("href", "http://ha.example/config/integrations/integration/example_cloud");
+  // A reload cannot renew an expired sign-in.
+  expect(screen.queryByRole("button", { name: "Reload integration" })).toBeNull();
+  expect(screen.queryByText(/Could not read sources/)).toBeNull();
+  view.rerender(content([]));
+  expect(screen.getByText("Unavailable in Home Assistant: Example appliance. Affects Example cycle, Example refill.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Reload integration" }));
+  expect(reloadIntegration).toHaveBeenCalledWith("example-entry");
+  expect(await screen.findByText("Home Assistant reloaded the integration.")).toBeVisible();
+  mocks.app.userIsAdmin = false;
+  view.rerender(content([]));
+  expect(screen.queryByRole("button", { name: "Reload integration" })).toBeNull();
 });
 
 it("configures ongoing tasks with a stable entity reference", async () => {

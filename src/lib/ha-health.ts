@@ -3,6 +3,8 @@ import { z } from "zod";
 /** A Home Assistant repair issue, with its title in the dashboard language when Home Assistant has one. */
 export interface RepairIssue {
   domain: string;
+  /** The integration the issue is about when Home Assistant raised it on its behalf, such as a config entry that needs a new sign-in. */
+  integration?: string;
   issueId: string;
   severity: "warning" | "error" | "critical";
   ignored: boolean;
@@ -33,7 +35,7 @@ const text = z.string().nullish().transform(value => value?.trim() || undefined)
 
 const issueSchema = z.object({
   domain: z.string().min(1), issue_id: z.string().min(1), severity: z.enum(["warning", "error", "critical"]),
-  ignored: z.boolean().nullish(), translation_key: text, translation_domain: text,
+  ignored: z.boolean().nullish(), translation_key: text, translation_domain: text, issue_domain: text,
   translation_placeholders: z.record(z.string(), z.unknown()).nullish(), learn_more_url: text,
 });
 /** Valid issues from `repairs/list_issues`; malformed entries are skipped. Throws when the response itself is not a list. */
@@ -44,7 +46,7 @@ export function parseRepairs(result: unknown): RepairIssue[] {
     if (!parsed.success) return [];
     const issue = parsed.data;
     return [{
-      domain: issue.translation_domain ?? issue.domain, issueId: issue.issue_id, severity: issue.severity, ignored: !!issue.ignored,
+      domain: issue.translation_domain ?? issue.domain, integration: issue.issue_domain, issueId: issue.issue_id, severity: issue.severity, ignored: !!issue.ignored,
       translationKey: issue.translation_key,
       placeholders: Object.fromEntries(Object.entries(issue.translation_placeholders ?? {}).flatMap(([key, value]) =>
         typeof value === "string" || typeof value === "number" ? [[key, String(value)]] : [])),

@@ -640,6 +640,15 @@ export class HomeAssistantClient {
     } catch { throw new Error("Home Assistant did not confirm the dismissal. Check the connection and try again."); }
   };
 
+  /** Admin-only in Home Assistant: reloads one integration instance (config entry), as its menu's Reload does. */
+  reloadIntegration = async (entryId: string) => {
+    const conn = this.connection;
+    if (!conn?.connected || this.snapshot.status !== "connected") throw new Error("Home Assistant is offline. The integration was not reloaded.");
+    try {
+      await bounded(callService(conn, "homeassistant", "reload_config_entry", { entry_id: entryId }), 60000);
+    } catch { throw new Error("Home Assistant did not reload the integration. Check it in Home Assistant and try again."); }
+  };
+
   watchCalendarEvents = (entityId: string, start: string, end: string, signal: AbortSignal, receive: (events: CalendarEvent[] | null) => void) => {
     const conn = this.connection, generation = this.generation, epoch = this.epoch;
     const current = () => !signal.aborted && generation === this.generation && epoch === this.epoch && conn?.connected && this.snapshot.status === "connected";

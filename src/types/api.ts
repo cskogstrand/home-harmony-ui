@@ -43,6 +43,8 @@ export interface Entity {
   name: string;
   domain: string;
   integration?: string;
+  /** The Home Assistant config entry (integration instance) that provides this entity, when registered. */
+  configEntryId?: string;
   registryName?: string;
   category?: string | null;
   state: string;
