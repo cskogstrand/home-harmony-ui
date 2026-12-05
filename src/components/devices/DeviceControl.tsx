@@ -172,6 +172,11 @@ export function DeviceControl({ entity, card = false, setting = false, cabinMode
     {entity.domain === "scene" && supports("turn_on") && (card && variant === "Super compact" ? <SceneAction onClick={() => send("turn_on")} /> : <Button disabled={disabled} variant="outline" aria-label={t("Activate {value1}", { value1: entity.name })} title={t("Activate {value1}", { value1: entity.name })} onClick={() => send("turn_on")}><Play size={16} aria-hidden="true" />{t("Activate")}</Button>)}
     {entity.domain === "alarm_control_panel" && <Link className="text-link" to="/alarm">{t("Manage alarm")}</Link>}
     {!modePending && !temperaturePending && <CommandFeedback entityId={entity.entityId} />}
-    {confirmation && <ConfirmDialog open onOpenChange={open => { if (!open) setConfirmation(undefined); }} title={confirmation.title} description={confirmation.description} destructive={entity.domain === "automation" || entity.domain === "climate"} disabled={disabled || !supports(confirmation.action)} onConfirm={() => command(entity.entityId, confirmation.action, confirmation.value)} />}
+    {confirmation && <ConfirmDialog open onOpenChange={open => { if (!open) setConfirmation(undefined); }} title={confirmation.title} description={confirmation.description} destructive={entity.domain === "automation" || entity.domain === "climate"} disabled={disabled || !supports(confirmation.action)} onConfirm={() => {
+      const sent = command(entity.entityId, confirmation.action, confirmation.value);
+      // A script can run for minutes; its card spinner and error line report the outcome, so the dialog closes once sent.
+      if (entity.domain !== "script") return sent;
+      void sent.catch(() => {});
+    }} />}
   </div></CardDisabled.Provider>;
 }

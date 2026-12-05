@@ -2587,6 +2587,27 @@ it.each(["/", "/moods", "/devices/scene.evening"])("confirms scene activation fr
   expect(ha.callService).toHaveBeenCalledExactlyOnceWith(conn, "scene", "turn_on", {}, { entity_id: "scene.evening" });
 });
 
+it("closes the script confirmation once sent and reports the run on the card", async () => {
+  vi.mocked(ha.getServices).mockResolvedValue({ ...services, script: { turn_on: { fields: {} }, turn_off: { fields: {} } } });
+  window.history.replaceState(null, "", "/devices/script.example?auth_callback=1&code=fixture&state=fixture");
+  render(<App />);
+  await act(vi.dynamicImportSettled);
+  act(() => conn.entityCallback?.({ ...states, "script.example": state("script.example", "off", { friendly_name: "Example script" }) }));
+  const run = await screen.findByRole("button", { name: "Run script" });
+  await waitFor(() => expect(run).toBeEnabled());
+  const outcome = deferred<never>();
+  vi.mocked(ha.callService).mockReturnValueOnce(outcome.promise);
+  fireEvent.click(run);
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Confirm action for Example script");
+  await confirmAction("Confirm");
+  expect(ha.callService).toHaveBeenCalledExactlyOnceWith(conn, "script", "turn_on", {}, { entity_id: "script.example" });
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(screen.getByText("Command in progress")).toBeInTheDocument();
+  await act(async () => outcome.reject(new Error("Permission denied")));
+  expect(screen.getByText(/Home Assistant rejected/)).toBeInTheDocument();
+  expect(ha.callService).toHaveBeenCalledOnce();
+});
+
 it.each(["en", "nb"])("shows an unconfirmed scene outcome in the confirmation dialog in %s", async language => {
   seedSettings({ language });
   window.history.replaceState(null, "", "/devices/scene.evening");
