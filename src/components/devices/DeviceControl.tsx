@@ -174,8 +174,8 @@ export function DeviceControl({ entity, card = false, setting = false, cabinMode
     {!modePending && !temperaturePending && <CommandFeedback entityId={entity.entityId} />}
     {confirmation && <ConfirmDialog open onOpenChange={open => { if (!open) setConfirmation(undefined); }} title={confirmation.title} description={confirmation.description} destructive={entity.domain === "automation" || entity.domain === "climate"} disabled={disabled || !supports(confirmation.action)} onConfirm={() => {
       const sent = command(entity.entityId, confirmation.action, confirmation.value);
-      // A script can run for minutes; its card spinner and error line report the outcome, so the dialog closes once sent.
-      if (entity.domain !== "script") return sent;
+      // Scripts and scenes can take minutes; the card's spinner and error line report the outcome, so the dialog closes once sent.
+      if (!["script", "scene"].includes(entity.domain)) return sent;
       void sent.catch(() => {});
     }} />}
   </div></CardDisabled.Provider>;

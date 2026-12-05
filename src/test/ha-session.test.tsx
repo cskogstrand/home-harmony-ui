@@ -1731,12 +1731,12 @@ it("shows spinners on busy device and scene controls, clears them on completion,
   const scene = screen.getByRole("button", { name: "Activate Evening" });
   fireEvent.click(scene);
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Confirm" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   const sceneController = scene.closest(".command-controller")!;
   expect(sceneController).toHaveAttribute("aria-busy", "true");
   expect(within(sceneController as HTMLElement).getByRole("status", { hidden: true }).querySelector(".animate-spin")).toBeInTheDocument();
   expect(scene).toBeDisabled();
   await act(async () => rejected.reject(new Error("HA rejection")));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(within(sceneController as HTMLElement).getByRole("alert")).toHaveTextContent("Home Assistant rejected");
   expect(within(sceneController as HTMLElement).queryByRole("status")).not.toBeInTheDocument();
   expect(sceneController).toHaveAttribute("aria-busy", "false");
@@ -2608,7 +2608,7 @@ it("closes the script confirmation once sent and reports the run on the card", a
   expect(ha.callService).toHaveBeenCalledOnce();
 });
 
-it.each(["en", "nb"])("shows an unconfirmed scene outcome in the confirmation dialog in %s", async language => {
+it.each(["en", "nb"])("closes the scene confirmation once sent and shows an unconfirmed outcome on the card in %s", async language => {
   seedSettings({ language });
   window.history.replaceState(null, "", "/devices/scene.evening");
   vi.mocked(ha.callService).mockRejectedValueOnce({ code: "home_assistant_error", message: "Eva accepted the command but did not confirm it within 60 seconds" });
@@ -2617,7 +2617,8 @@ it.each(["en", "nb"])("shows an unconfirmed scene outcome in the confirmation di
   await waitFor(() => expect(activate).toBeEnabled());
   fireEvent.click(activate);
   await confirmAction(language === "nb" ? "Bekreft" : "Confirm");
-  expect(within(screen.getByRole("alertdialog")).getByRole("alert")).toHaveTextContent(language === "nb"
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(screen.getByText(/^Home Assistant has not confirmed|^Home Assistant har ikke bekreftet/)).toHaveTextContent(language === "nb"
     ? "Den kan fortsatt kjøre eller allerede være fullført. Kontroller status før du prøver igjen."
     : "It may still be running or already complete. Check its state before trying again.");
   expect(ha.callService).toHaveBeenCalledOnce();
