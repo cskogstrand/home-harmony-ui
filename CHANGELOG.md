@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.7
+
+<!-- release-source: dfdb5baf5ab22ecfd721a34d6e7ed5ce42d6ce46 -->
+
+- fix: copy notification rules without the Clipboard API
+
 ## 0.11.6
 
 <!-- release-source: f8c8851809245f606297f14c666c3985abc8dcf8 -->
