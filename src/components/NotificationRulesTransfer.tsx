@@ -32,7 +32,8 @@ async function copyText(text: string) {
     const area = document.createElement("textarea");
     area.value = text; area.readOnly = true; area.setAttribute("aria-hidden", "true");
     area.style.position = "fixed"; area.style.opacity = "0"; area.style.inset = "0 auto auto 0";
-    document.body.append(area); area.select();
+    // Inside an open menu, or its focus trap pulls focus back from the textarea and nothing is copied.
+    (focused?.closest("[role=menu]") ?? document.body).append(area); area.focus(); area.select();
     const copied = document.execCommand?.("copy") ?? false;
     area.remove(); focused?.focus();
     if (!copied) throw new Error("Copy failed");

@@ -68,6 +68,19 @@ it("copies all rules and one rule as versioned exports and announces the copy", 
   expect(setNotifications).not.toHaveBeenCalled();
 });
 
+it("copies from the open menu when the Clipboard API is missing", async () => {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  let copied = "";
+  // The copy command copies the focused selection, so the textarea must keep focus inside the menu's focus trap.
+  document.execCommand = vi.fn(() => { copied = (document.activeElement as HTMLTextAreaElement).value ?? ""; return true; });
+  renderSettings();
+  openMenu("Actions for Example salt");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Copy to clipboard" }));
+  await waitFor(() => expect(screen.getAllByRole("status").some(node => node.textContent === "Copied “Example salt” to the clipboard.")).toBe(true));
+  expect(JSON.parse(copied).rules).toEqual([salt()]);
+  Reflect.deleteProperty(document, "execCommand");
+});
+
 it("downloads one rule from its menu and the saved rule from the editor", async () => {
   const blobs: Blob[] = [];
   vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:example"; }, revokeObjectURL: vi.fn() }));
