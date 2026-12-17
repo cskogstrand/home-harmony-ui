@@ -20,6 +20,14 @@
 .featured-today[data-height="2"] .featured-today-body:not([data-image]) { grid-template-rows: auto; }
 .featured-today[data-height="2"] .featured-today-image { width: 100%; height: 100%; min-height: 9rem; max-height: 20rem; }
 .featured-today[data-height="2"] .featured-today-image[data-crop] { width: auto; max-width: 100%; justify-self: center; }
+/* One page per list item: the pages share the tallest page's height, and at two card heights they take the card's free height. */
+.featured-today-carousel { min-width: 0; border-radius: var(--radius-row); }
+.featured-today-carousel:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+.featured-today-slide { display: flex; flex-direction: column; }
+/* The carousel clips its edges, so the ring stays inside. */
+.featured-today-slide .featured-today-open:focus-visible { outline-offset: -2px; }
+.featured-today[data-height="2"] .featured-today-carousel { flex: 1; display: flex; flex-direction: column; }
+.featured-today[data-height="2"] .featured-today-carousel > :first-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Customize Today → Today's pick: each line is a tinted panel; its parts are numbered cards inside it, so lines and parts never run together. */
 .featured-line { container-type: inline-size; display: grid; gap: 1rem; padding: 1rem; border: 1px solid hsl(var(--border)); border-radius: var(--radius-row); background: hsl(var(--secondary) / .45); }
 .featured-line-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; padding-bottom: .75rem; border-bottom: 1px solid hsl(var(--border) / .7); }

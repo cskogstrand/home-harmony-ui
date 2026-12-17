@@ -85,13 +85,18 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   // Another screen's save replaces an untouched draft.
   if (base !== saved) { setBase(saved); if (JSON.stringify(draft) === JSON.stringify(base)) setDraft(saved); }
+  const images = currentHome.entities.filter(isFeaturedImage);
   const setField = (index: number, field: Field) => setDraft(value => ({ ...value, fields: value.fields.map((item, i) => i === index ? field : item) }));
   const moveField = (index: number, direction: -1 | 1) => setDraft(value => ({ ...value, fields: swap(value.fields, index, direction) }));
   const addPart = (index: number, part: FeaturedPart) => setField(index, { ...draft.fields[index], parts: [...draft.fields[index].parts, part] });
   const save = () => {
     // Unchosen entity parts are left out rather than saved empty.
     const fields = draft.fields.map(field => ({ ...field, parts: field.parts.filter(part => part.type === "text" || part.entity) }));
-    if (setDashboard({ featuredOptions: { ...draft, fields } })) setDraft({ ...draft, fields });
+    // A blank image in the middle keeps the later pages' pictures in place; blanks at the end are dropped.
+    const moreImages = [...draft.moreImages];
+    while (moreImages.length && !moreImages[moreImages.length - 1]) moreImages.pop();
+    const next = { ...draft, fields, moreImages };
+    if (setDashboard({ featuredOptions: next })) setDraft(next);
   };
   return <fieldset className="featured-settings grid min-w-0 gap-4" disabled={disabled}>
     <label className="grid gap-2 text-sm">{t("Card title")}
@@ -102,11 +107,21 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
         {draft.icon ? <PlannerIcon icon={draft.icon} aria-hidden="true" /> : <todaySectionIcons.featured aria-hidden="true" />}{t("Choose icon")}
       </Button>
     </IconPickerDialog>
+    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
+      <span>{t("One page per list item")}<span className="block text-muted-foreground">{t("Swipe between the items in a list attribute. Build the lines from the first item, such as entries.0.name; every page reads its own item.")}</span></span>
+      <Switch checked={draft.eachItem} disabled={disabled} onCheckedChange={eachItem => setDraft({ ...draft, eachItem })} />
+    </label>
     <div>
-      <EntityPicker label={t("Image (optional)")} entities={currentHome.entities.filter(isFeaturedImage)} value={draft.imageEntity} groupByDevice={false}
+      <EntityPicker label={t(draft.eachItem ? "Image for page {number} (optional)" : "Image (optional)", { number: 1 })} entities={images} value={draft.imageEntity} groupByDevice={false}
         clearLabel={t("No image")} disabled={disabled} describedBy="featured-image-help" onChange={imageEntity => setDraft({ ...draft, imageEntity })} />
       <p id="featured-image-help" className="mt-2 text-sm text-muted-foreground">{t("An image or camera entity, or one with a picture in Home Assistant. Left out when it has no picture.")}</p>
-      {draft.imageEntity && <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
+      {draft.eachItem && <div className="mt-3 grid gap-3">
+        {draft.moreImages.map((image, index) => <EntityPicker key={index} label={t("Image for page {number} (optional)", { number: index + 2 })} entities={images} value={image} groupByDevice={false}
+          clearLabel={t("No image")} disabled={disabled} onChange={value => setDraft({ ...draft, moreImages: draft.moreImages.map((item, i) => i === index ? value : item) })} />)}
+        <Button type="button" variant="outline" className="justify-self-start" disabled={disabled || draft.moreImages.length >= 49}
+          onClick={() => setDraft({ ...draft, moreImages: [...draft.moreImages, ""] })}><Plus aria-hidden="true" />{t("Add image")}</Button>
+      </div>}
+      {(draft.imageEntity || draft.eachItem && draft.moreImages.some(Boolean)) && <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
         <span>{t("Crop the frame to the picture")}<span className="block text-muted-foreground">{t("Leaves out the empty bands beside portrait or wide pictures.")}</span></span>
         <Switch checked={draft.cropImage} disabled={disabled} onCheckedChange={cropImage => setDraft({ ...draft, cropImage })} />
       </label>}

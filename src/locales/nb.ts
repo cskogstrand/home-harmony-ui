@@ -3230,6 +3230,13 @@ export const nb = {
   "Text for No": "Tekst for Nei",
   "Part {number}": "Del {number}",
   "Parts of {name}": "Deler i {name}",
+  "Previous page": "Forrige side",
+  "Next page": "Neste side",
+  "Add image": "Legg til bilde",
+  "Pages in {name}": "Sider i {name}",
+  "One page per list item": "Én side per element i listen",
+  "Swipe between the items in a list attribute. Build the lines from the first item, such as entries.0.name; every page reads its own item.": "Sveip mellom elementene i et listeattributt. Bygg linjene fra det første elementet, for eksempel entries.0.name. Hver side leser sitt eget element.",
+  "Image for page {number} (optional)": "Bilde til side {number} (valgfritt)",
   "An unlabelled first line is the card’s lead. Parts with nothing to show are skipped, and the card hides when nothing has a value.": "En første linje uten feltnavn er kortets hovedlinje. Deler uten verdi hoppes over, og kortet skjules når ingenting har en verdi.",
 } as const;
 

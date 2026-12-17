@@ -13,7 +13,8 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, type CarouselApi } from "@/components/ui/carousel";
+import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext } from "@/components/ui/carousel";
+import { useCarouselPage } from "@/hooks/use-carousel-page";
 import { useFamily, newPlannerId, addDays, type FamilyEvent, type MemberId } from "@/contexts/FamilyContext";
 import { useApp } from "@/contexts/AppContext";
 import { available, calendarTimeInput, calendarTimeValue, supportsAction } from "@/lib/ha-model";
@@ -222,18 +223,7 @@ function TimetablePages({ child, startIndex = 0, onEnlarge }: { child: MemberId;
   const { timetables, memberName, timetableSettings } = useFamily();
   const pages = timetables[child] ?? [];
   const carousel = useRef<HTMLDivElement>(null);
-  const [api, setApi] = useState<CarouselApi>();
-  const [page, setPage] = useState(startIndex);
-  useEffect(() => {
-    if (!api) return;
-    const updatePage = () => {
-      if (carousel.current?.contains(document.activeElement)) carousel.current.focus({ preventScroll: true });
-      setPage(api.selectedScrollSnap());
-    };
-    updatePage();
-    api.on("select", updatePage).on("reInit", updatePage);
-    return () => { api.off("select", updatePage).off("reInit", updatePage); };
-  }, [api]);
+  const { page, setApi } = useCarouselPage(carousel, startIndex);
   const renderPage = (url: string | undefined, index: number) => {
     const pageLabel = pages.length > 1 ? t(", page {page} of {total}", { page: index + 1, total: pages.length }) : "";
     const image = <TimetableImage imageUrl={url} alt={t(timetableSettings[child]?.education === "kindergarten" ? "{value1}’s kindergarten timetable{value2}" : "{value1}’s school timetable{value2}", { value1: memberName(child), value2: pageLabel })} />;

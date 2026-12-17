@@ -5,7 +5,7 @@ import { AppContext } from "@/contexts/AppContext";
 import { FamilyContext } from "@/contexts/FamilyContext";
 import { FeaturedToday } from "@/components/FeaturedToday";
 import { FeaturedSettings } from "@/components/FeaturedSettings";
-import { attributePaths, featuredImageSource, featuredLines } from "@/lib/featured";
+import { attributePaths, featuredImageSource, featuredLines, featuredPages } from "@/lib/featured";
 import { emptyRegistries, mapHome } from "@/lib/ha-model";
 import { emptyPlanner, type FeaturedOptions } from "../../shared/configuration";
 import { state } from "./ha-fixtures";
@@ -19,7 +19,7 @@ const home = mapHome({
 }, emptyRegistries, "home");
 const entity = (attribute = "", yes = "", no = "") => ({ type: "entity" as const, entity: `home|${pick}`, attribute, yes, no });
 const options: FeaturedOptions = {
-  title: "Pick of the day", imageEntity: "home|image.example_pick", cropImage: true,
+  title: "Pick of the day", imageEntity: "home|image.example_pick", eachItem: false, moreImages: [], cropImage: true,
   fields: [
     { id: "lead", label: "", separator: " · ", parts: [entity()] },
     { id: "details", label: "Details", separator: " · ", parts: [entity("entries.0.color"), { type: "text", text: "Sugar:" }, entity("entries.0.sugar"), entity("entries.0.missing")] },
@@ -47,7 +47,7 @@ function view(featuredOptions: FeaturedOptions, children: ReactNode, setDashboar
     <FamilyContext.Provider value={{ dashboard, setDashboard } as never}>{children}</FamilyContext.Provider>
   </AppContext.Provider>);
 }
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("shows the owner's title, icon, picture and lines on Today, and hides when nothing has a value", () => {
   view({ ...options, icon: "christmas-soda" }, <FeaturedToday />);
@@ -68,13 +68,13 @@ it("shows the owner's title, icon, picture and lines on Today, and hides when no
   const { container } = view({ ...options, imageEntity: "", fields: options.fields.filter(field => field.id === "offline") }, <FeaturedToday />);
   expect(container).toBeEmptyDOMElement();
   cleanup();
-  view({ title: "", imageEntity: "", cropImage: true, fields: [] }, <FeaturedToday />);
+  view({ title: "", imageEntity: "", eachItem: false, moreImages: [], cropImage: true, fields: [] }, <FeaturedToday />);
   expect(screen.getByRole("region", { name: "Today’s pick" })).toHaveTextContent("Choose entities and lines");
 });
 
 it("saves the edited card together and leaves out unchosen entities", () => {
   const setDashboard = vi.fn(() => true);
-  view({ title: "", imageEntity: "", cropImage: true, fields: [] }, <FeaturedSettings disabled={false} />, setDashboard);
+  view({ title: "", imageEntity: "", eachItem: false, moreImages: [], cropImage: true, fields: [] }, <FeaturedSettings disabled={false} />, setDashboard);
   fireEvent.change(screen.getByRole("textbox", { name: "Card title" }), { target: { value: "Pick of the day " } });
   fireEvent.click(screen.getByRole("button", { name: "Add line" }));
   fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
@@ -84,7 +84,7 @@ it("saves the edited card together and leaves out unchosen entities", () => {
   expect(screen.getByText("Hello", { selector: ".featured-line-preview" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save card" }));
   expect(setDashboard).toHaveBeenCalledWith({ featuredOptions: {
-    title: "Pick of the day ", imageEntity: "", cropImage: true,
+    title: "Pick of the day ", imageEntity: "", eachItem: false, moreImages: [], cropImage: true,
     fields: [{ id: expect.any(String), label: "", separator: " · ", parts: [{ type: "text", text: "Hello" }] }],
   } });
 });
@@ -112,4 +112,54 @@ it("offers the entity's attributes with their current values, and keeps a saved 
   fireEvent.click(screen.getByRole("button", { name: "Move Part 2 earlier" }));
   expect(screen.getByText("7.33 · Red", { selector: ".featured-line-preview" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Move Part 2 later" })).toBeDisabled();
+});
+
+const queue = "sensor.example_queue";
+const queueHome = (entries: object[]) => mapHome({
+  [queue]: state(queue, String(entries.length), { entries }),
+  "image.example_one": state("image.example_one", "2026-12-01T08:00:00+00:00"),
+  "image.example_three": state("image.example_three", "2026-12-01T08:00:00+00:00"),
+}, emptyRegistries, "home");
+const queueOptions: FeaturedOptions = {
+  title: "To taste", eachItem: true, imageEntity: "home|image.example_one", moreImages: ["", "home|image.example_three"], cropImage: true,
+  fields: [{ id: "lead", label: "", separator: " · ", parts: ["entries.0.name", "entries.0.color"].map(attribute => ({ type: "entity", entity: `home|${queue}`, attribute, yes: "", no: "" })) }],
+};
+const drinks = [{ name: "Winter Fizz", color: "Red" }, { name: "Snow Cola" }, { name: "Pine Pop", color: "Green" }];
+
+it("makes one page per list item, each with its own lines and picture", () => {
+  const pages = featuredPages(queueOptions, queueHome(drinks).entities, "en");
+  expect(pages.map(page => page.lines[0].value)).toEqual(["Winter Fizz · Red", "Snow Cola", "Pine Pop · Green"]);
+  expect(pages.map(page => page.image?.match(/image\.example_\w+/)?.[0])).toEqual(["image.example_one", undefined, "image.example_three"]);
+  // An empty list has no pages, so the leftover picture does not keep the card up.
+  expect(featuredPages(queueOptions, queueHome([]).entities, "en")).toEqual([]);
+  // Switched off, the card keeps reading the chosen item only.
+  expect(featuredPages({ ...queueOptions, eachItem: false }, queueHome(drinks).entities, "en")).toHaveLength(1);
+});
+
+it("shows several pages as a carousel and a single page without one", () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const card = (entries: object[]) => <AppContext.Provider value={{ homeOnline: true, currentHome: queueHome(entries) } as never}>
+    <FamilyContext.Provider value={{ dashboard: { ...emptyPlanner().dashboard, featured: true, featuredOptions: queueOptions } } as never}><FeaturedToday /></FamilyContext.Provider>
+  </AppContext.Provider>;
+  const { container, rerender } = render(card(drinks));
+  expect(screen.getByRole("region", { name: "Pages in To taste" })).toHaveTextContent("Page 1 of 3");
+  expect(screen.getByRole("button", { name: "Expand Winter Fizz · Red" })).not.toHaveAttribute("tabindex", "-1");
+  expect(screen.getByRole("button", { name: "Expand Pine Pop · Green", hidden: true })).toHaveAttribute("tabindex", "-1");
+  rerender(card(drinks.slice(0, 1)));
+  expect(screen.queryByRole("region", { name: "Pages in To taste" })).toBeNull();
+  expect(screen.getByText("Winter Fizz · Red")).toBeInTheDocument();
+  rerender(card([]));
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("adds a picture per page and drops blank ones at the end when saving", () => {
+  const setDashboard = vi.fn(() => true);
+  view({ ...queueOptions, eachItem: false, moreImages: [] }, <FeaturedSettings disabled={false} />, setDashboard);
+  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull();
+  fireEvent.click(screen.getByRole("switch", { name: /One page per list item/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+  expect(screen.getByText("Image for page 2 (optional)")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+  expect(setDashboard).toHaveBeenCalledWith({ featuredOptions: expect.objectContaining({ eachItem: true, moreImages: [] }) });
 });

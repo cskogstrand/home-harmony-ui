@@ -63,6 +63,30 @@ export function featuredLines(options: FeaturedOptions, entities: Entity[], lang
   })).filter(line => line.value);
 }
 
+// The list position in a path such as `entries.0.name`.
+const listItem = /^(.*?)\.\d+(?=\.|$)/;
+
+/** The card's pages: one, or one per item in the longest list its lines read. Every page reads its own item. */
+export function featuredPages(options: FeaturedOptions, entities: Entity[], language: Language) {
+  const sources = options.eachItem ? options.fields.flatMap(field => field.parts).flatMap(part => {
+    const match = part.type === "entity" && listItem.exec(part.attribute);
+    if (!match || part.type !== "entity") return [];
+    const entity = entities.find(item => item.preferenceId === part.entity);
+    const list = entity && attributeAt(entity.attributes, match[1]);
+    return [{ length: Array.isArray(list) ? list.length : 0, updated: entity?.lastUpdated }];
+  }) : [];
+  if (!sources.length) return [{ lines: featuredLines(options, entities, language), image: featuredImageSource(entities, options.imageEntity) }];
+  const images = [options.imageEntity, ...options.moreImages];
+  // A camera keeps its own timestamp when the list moves up, so the list's change must refresh the picture too.
+  const version = encodeURIComponent(sources.map(source => source.updated ?? "").sort().pop()!);
+  return Array.from({ length: Math.max(...sources.map(source => source.length)) }, (_, index) => {
+    const fields = options.fields.map(field => ({ ...field, parts: field.parts.map(part =>
+      part.type === "entity" ? { ...part, attribute: part.attribute.replace(listItem, `$1.${index}`) } : part) }));
+    const image = featuredImageSource(entities, images[index] ?? "");
+    return { lines: featuredLines({ ...options, fields }, entities, language), image: image && `${image}&list=${version}` };
+  });
+}
+
 export const isFeaturedImage = (entity: Entity) => ["image", "camera"].includes(entity.domain) || !!homeAssistantPicturePath(entity.attributes.entity_picture);
 
 /** The proxied picture for an image or camera entity, or an entity whose own picture comes from Home Assistant. */

@@ -134,6 +134,9 @@ const featuredSchema = z.object({
   title: z.string().trim().max(80).default(""),
   icon: z.enum(shoppingListIcons).optional(),
   imageEntity: z.union([memberSchema, z.literal("")]).default(""),
+  // One page per item in the list the lines read (`entries.0.name`); `moreImages` are the pictures for page two onwards, "" for none.
+  eachItem: z.boolean().default(false),
+  moreImages: z.array(z.union([memberSchema, z.literal("")])).max(49).default([]),
   // The frame takes the picture's own shape (no empty bands beside a portrait picture) instead of the card's width.
   cropImage: z.boolean().default(true),
   fields: z.array(z.object({
