@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.8
+
+<!-- release-source: e3e279526c5698098fe935140016fe568dc1ca21 -->
+
+- feat: swipe between list items in Today's pick
+
 ## 0.11.7
 
 <!-- release-source: dfdb5baf5ab22ecfd721a34d6e7ed5ce42d6ce46 -->
