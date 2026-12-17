@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.10
+
+<!-- release-source: 75dcf4bbdaa59962e955677a8a083ad024e90507 -->
+
+- feat: fill Today's pick from a list sensor
+
 ## 0.11.9
 
 <!-- release-source: ae93f76fa7695516bd663a3b72a41fe6249c9ee4 -->
