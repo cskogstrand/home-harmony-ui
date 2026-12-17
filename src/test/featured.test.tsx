@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AppContext } from "@/contexts/AppContext";
 import { FamilyContext } from "@/contexts/FamilyContext";
@@ -9,6 +9,7 @@ import { attributePaths, featuredImageSource, featuredLines, featuredPages } fro
 import { emptyRegistries, mapHome } from "@/lib/ha-model";
 import { emptyPlanner, type FeaturedOptions } from "../../shared/configuration";
 import { state } from "./ha-fixtures";
+import { restoreRealTimers } from "./timers";
 
 // Fictional REST sensor shaped like a "today" API: the state is the name, the list sits in an attribute.
 const pick = "sensor.example_pick";
@@ -182,4 +183,15 @@ it("adds a picture per page and drops blank ones at the end when saving", () => 
   expect(screen.getByText("Image for page 2 (optional)")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save card" }));
   expect(setDashboard).toHaveBeenCalledWith({ featuredOptions: expect.objectContaining({ eachItem: true, moreImages: [] }) });
+});
+
+it("hides a picture that fails to load and tries it again after five minutes", () => {
+  vi.useFakeTimers();
+  try {
+    const { container } = view(options, <FeaturedToday />);
+    fireEvent.error(container.querySelector("img"));
+    expect(container.querySelector("img")).toBeNull();
+    act(() => { vi.advanceTimersByTime(5 * 60_000); });
+    expect(container.querySelector("img")).toBeInTheDocument();
+  } finally { restoreRealTimers(); }
 });

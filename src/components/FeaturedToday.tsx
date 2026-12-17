@@ -51,9 +51,14 @@ export function FeaturedToday() {
     .filter(page => page.image || page.lines.length);
   // Nothing to show today hides the card, like the other conditional sections; an unconfigured card says how to set it up.
   if (configured && !pages.length) return null;
+  // A linked picture can keep its address all day, so a short outage must not hide it until the address changes.
+  const imageFailed = (image: string) => {
+    setFailed(value => [...value, image]);
+    setTimeout(() => setFailed(value => value.filter(item => item !== image)), 5 * 60_000);
+  };
   const renderPage = (page: Page, hidden?: boolean) => <FeaturedPage page={page} title={title} crop={options.cropImage} hidden={hidden}
     // Pages are told apart by their lead; a single page keeps the card's title.
-    name={pages.length > 1 && page.lines[0]?.value || title} onImageError={image => setFailed(value => [...value, image])} />;
+    name={pages.length > 1 && page.lines[0]?.value || title} onImageError={imageFailed} />;
   return <section className="glow-panel featured-today" data-height={dashboard.featuredHeight} aria-label={title}>
     <PlannerCardBackdrop kind="featured" />
     <div className="panel-heading"><PanelTitle artwork="featured" icon={options.icon ?? todaySectionIcons.featured}>{title}</PanelTitle></div>
