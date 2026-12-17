@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.9
+
+<!-- release-source: ae93f76fa7695516bd663a3b72a41fe6249c9ee4 -->
+
+- fix: retry failed pictures on Today's pick
+- feat: show pictures linked in a list on Today's pick
+
 ## 0.11.8
 
 <!-- release-source: e3e279526c5698098fe935140016fe568dc1ca21 -->
