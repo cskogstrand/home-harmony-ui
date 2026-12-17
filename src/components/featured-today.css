@@ -46,3 +46,5 @@
   .featured-line-settings { grid-template-columns: minmax(0, 1fr) 7rem; }
   .featured-part-yesno { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The row is the 48px touch target; the shared button height would stretch the box. */
+.featured-settings .featured-list-check { width: 24px; height: 24px; min-height: 24px; border-radius: var(--radius-checkbox); }

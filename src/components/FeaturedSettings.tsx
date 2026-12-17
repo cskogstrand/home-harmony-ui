@@ -5,9 +5,10 @@ import { todaySectionIcons } from "@/lib/today-sections";
 import { useApp } from "@/contexts/AppContext";
 import { newPlannerId, useFamily } from "@/contexts/FamilyContext";
 import { useI18n } from "@/hooks/use-i18n";
-import { attributeAt, attributePaths, featuredPartText, yesNoValue, featuredUnsavedDescription, featuredUnsavedTitle, isFeaturedImage, isWebAddress } from "@/lib/featured";
+import { attributeAt, attributePaths, featuredList, featuredPartText, yesNoValue, featuredUnsavedDescription, featuredUnsavedTitle, isFeaturedImage, isWebAddress, listAttribute, listCard, listFields, listLine } from "@/lib/featured";
 import { EntityPicker } from "@/components/EntityPicker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { UnsavedChangesGuard } from "@/components/common/UnsavedChangesGuard";
@@ -20,6 +21,12 @@ const swap = <T,>(list: T[], index: number, direction: -1 | 1) => {
   const next = [...list];
   [next[index], next[index + direction]] = [next[index + direction], next[index]];
   return next;
+};
+
+/** `productName` and `product_name` read as "Product name"; names the catalogue knows are translated. */
+const keyLabel = (key: string) => {
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
 const linkKey = (link: NonNullable<FeaturedOptions["imageLink"]>) => `${link.entity} ${link.attribute}`;
@@ -75,7 +82,7 @@ function PartEditor({ part, number, count, onChange, onMove, onRemove, disabled 
 
 /** Customize Today → Today's pick: a draft of the title, picture and lines, saved together so typing never saves half a label. */
 export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolean; onDirtyChange?: (dirty: boolean) => void }) {
-  const { t, language } = useI18n();
+  const { t, message, language } = useI18n();
   const { dashboard, setDashboard } = useFamily();
   const { currentHome } = useApp();
   const saved = dashboard.featuredOptions;
@@ -93,6 +100,22 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
   const linkChoices = currentHome.entities.filter(entity => lineEntities.has(entity.preferenceId)).flatMap(entity =>
     attributePaths(entity.attributes).filter(path => isWebAddress(attributeAt(entity.attributes, path))).map(attribute => ({ entity: entity.preferenceId, attribute })));
   for (const link of [saved.imageLink, draft.imageLink]) if (link && !linkChoices.some(choice => linkKey(choice) === linkKey(link))) linkChoices.push(link);
+  const list = featuredList(draft);
+  const [detailsOpen, setDetailsOpen] = useState(!list);
+  const listEntity = list && currentHome.entities.find(entity => entity.preferenceId === list.entity);
+  const choices = list && listEntity ? [...listFields(listEntity, list.attribute)] : [];
+  const shows = (key: string) => (part: FeaturedPart) => part.type === "entity" && part.entity === list?.entity && part.attribute === `${list.attribute}.0.${key}`;
+  const chooseList = (id: string) => {
+    const entity = currentHome.entities.find(item => item.preferenceId === id);
+    const attribute = entity && listAttribute(entity);
+    // Choosing the same sensor again keeps the lines already made for it.
+    if (!attribute || id === list?.entity) return;
+    setDraft(listCard(draft, entity, attribute, newPlannerId()));
+    setDetailsOpen(false);
+  };
+  const toggleKey = (key: string, on: boolean) => list && setDraft({ ...draft, fields: on
+    ? [...draft.fields, listLine(newPlannerId(), list.entity, list.attribute, key, draft.fields.length ? message(keyLabel(key)) : "")]
+    : draft.fields.map(field => ({ ...field, parts: field.parts.filter(part => !shows(key)(part)) })).filter((field, index) => field.parts.length || !draft.fields[index].parts.length) });
   const setField = (index: number, field: Field) => setDraft(value => ({ ...value, fields: value.fields.map((item, i) => i === index ? field : item) }));
   const moveField = (index: number, direction: -1 | 1) => setDraft(value => ({ ...value, fields: swap(value.fields, index, direction) }));
   const addPart = (index: number, part: FeaturedPart) => setField(index, { ...draft.fields[index], parts: [...draft.fields[index].parts, part] });
@@ -114,6 +137,21 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
         {draft.icon ? <PlannerIcon icon={draft.icon} aria-hidden="true" /> : <todaySectionIcons.featured aria-hidden="true" />}{t("Choose icon")}
       </Button>
     </IconPickerDialog>
+    <div className="grid gap-2">
+      <EntityPicker label={t("Fill from a list (optional)")} entities={currentHome.entities.filter(entity => entity.preferenceId === list?.entity || listAttribute(entity))} value={list?.entity ?? ""}
+        groupByDevice={false} disabled={disabled} describedBy="featured-list-help" onChange={chooseList} />
+      <p id="featured-list-help" className="text-sm text-muted-foreground">{t("Choose a sensor with a list, and the card gets one page per item with its name and picture. This replaces the lines below. The list needs at least one item now to be offered.")}</p>
+    </div>
+    {choices.length > 0 && <fieldset className="grid gap-1"><legend className="mb-1 text-sm">{t("Show on each page")}</legend>
+      {choices.map(([key, value]) => <label key={key} className="flex min-h-12 cursor-pointer items-center gap-3 text-sm">
+        <Checkbox className="featured-list-check" checked={draft.fields.some(field => field.parts.some(shows(key)))} disabled={disabled || draft.fields.length >= 20 && !draft.fields.some(field => field.parts.some(shows(key)))}
+          onCheckedChange={on => toggleKey(key, on === true)} />
+        <span className="min-w-0 truncate">{message(keyLabel(key))}<span className="text-muted-foreground"> · {typeof value === "boolean" ? t(value ? "Yes" : "No") : String(value)}</span></span>
+      </label>)}
+    </fieldset>}
+    <details open={detailsOpen} onToggle={event => setDetailsOpen(event.currentTarget.open)}>
+    <summary className="settings-disclosure">{t("Lines and pictures")}</summary>
+    <div className="mt-3 grid gap-4">
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
       <span>{t("One page per list item")}<span className="block text-muted-foreground">{t("Swipe between the items in a list attribute. Build the lines from the first item, such as entries.0.name; every page reads its own item.")}</span></span>
       <Switch checked={draft.eachItem} disabled={disabled} onCheckedChange={eachItem => setDraft({ ...draft, eachItem })} />
@@ -185,6 +223,7 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
     <Button type="button" variant="outline" disabled={disabled || draft.fields.length >= 20}
       onClick={() => setDraft({ ...draft, fields: [...draft.fields, { id: newPlannerId(), label: "", separator: " · ", parts: [] }] })}><Plus aria-hidden="true" />{t("Add line")}</Button>
     <p className="text-sm text-muted-foreground">{t("An unlabelled first line is the card’s lead. Parts with nothing to show are skipped, and the card hides when nothing has a value.")}</p>
+    </div></details>
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" disabled={disabled || !changed} onClick={save}>{t("Save card")}</Button>
       <Button type="button" variant="ghost" disabled={disabled || !changed} onClick={() => setDraft(saved)}>{t("Discard changes")}</Button>

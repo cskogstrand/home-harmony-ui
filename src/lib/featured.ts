@@ -99,6 +99,47 @@ export function featuredPages(options: FeaturedOptions, entities: Entity[], lang
   });
 }
 
+/** The list an entity holds in an attribute, such as a REST sensor's `entries`; its items must be objects. */
+// shortcut: the first list wins, add a choice when a sensor with several lists needs another one.
+export function listAttribute(entity: Entity) {
+  return Object.entries(entity.attributes).find(([, value]) => Array.isArray(value) && value.length > 0 && value.every(item => item !== null && typeof item === "object" && !Array.isArray(item)))?.[0];
+}
+
+/** The list a card with one page per item reads, or undefined for a card built by hand. */
+export function featuredList(options: FeaturedOptions) {
+  if (!options.eachItem) return;
+  for (const part of [...options.fields.flatMap(field => field.parts), ...options.imageLink ? [{ type: "entity" as const, ...options.imageLink }] : []]) {
+    const match = part.type === "entity" && listItem.exec(part.attribute);
+    if (match) return { entity: (part as { entity: string }).entity, attribute: match[1] };
+  }
+}
+
+/** What the list's items can show as lines, with a current value for each. Ids, addresses and nested data are left out. */
+export function listFields(entity: Entity, attribute: string) {
+  const items = attributeAt(entity.attributes, attribute);
+  const fields = new Map<string, unknown>();
+  for (const item of Array.isArray(items) ? items : []) for (const [key, value] of Object.entries(item ?? {})) {
+    if (/^id$|(Id|_id)$/.test(key) || key.includes(".") || isWebAddress(value) || !["string", "number", "boolean"].includes(typeof value)) continue;
+    if (!fields.get(key)) fields.set(key, value);
+  }
+  return fields;
+}
+
+export const listLine = (id: string, entity: string, attribute: string, key: string, label = ""): FeaturedOptions["fields"][number] =>
+  ({ id, label, separator: " · ", parts: [{ type: "entity", entity, attribute: `${attribute}.0.${key}`, yes: "", no: "" }] });
+
+/** A ready card for a list: a page per item with its name and, when the items link to one, its picture. */
+export function listCard(options: FeaturedOptions, entity: Entity, attribute: string, id: string): FeaturedOptions {
+  const keys = [...listFields(entity, attribute).keys()];
+  const name = ["name", "title", "summary"].find(key => keys.includes(key)) ?? keys[0];
+  const items = attributeAt(entity.attributes, attribute) as Record<string, unknown>[];
+  // An item without a picture reports null, so the key's name decides and every value must be an address or empty.
+  const image = [...new Set(items.flatMap(item => Object.keys(item)))].find(key => /image|picture|photo|thumb|poster|cover/i.test(key) && items.every(item => item[key] == null || isWebAddress(item[key])));
+  return { ...options, eachItem: true, imageEntity: "", moreImages: [],
+    imageLink: image ? { entity: entity.preferenceId, attribute: `${attribute}.0.${image}` } : undefined,
+    fields: name ? [listLine(id, entity.preferenceId, attribute, name)] : [] };
+}
+
 export const isFeaturedImage = (entity: Entity) => ["image", "camera"].includes(entity.domain) || !!homeAssistantPicturePath(entity.attributes.entity_picture);
 
 /** The proxied picture for an image or camera entity, or an entity whose own picture comes from Home Assistant. */

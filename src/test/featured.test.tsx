@@ -157,6 +157,32 @@ it("loads each page's picture from a web address in the list, and chooses it onc
   expect(screen.getByRole("combobox", { name: /Image from an attribute/ })).toHaveValue(`home|${queue} entries.0.image`);
 });
 
+it("fills the card from a chosen list sensor, and ticks add and remove lines", () => {
+  const entries = [{ id: "a1", productId: "p1", name: "Winter Fizz", color: "", image: null, missing: [{ name: "Example" }] }, { id: "a2", name: "Snow Cola", color: "White", image: "https://soda.example/two.jpg" }];
+  const setDashboard = vi.fn(() => true);
+  render(<AppContext.Provider value={{ homeOnline: true, currentHome: queueHome(entries) } as never}>
+    <FamilyContext.Provider value={{ dashboard: { ...emptyPlanner().dashboard, featuredOptions: { ...options, title: "To taste" } }, setDashboard } as never}><FeaturedSettings disabled={false} /></FamilyContext.Provider>
+  </AppContext.Provider>);
+  const details = screen.getByText("Lines and pictures").closest("details");
+  expect(details).toHaveAttribute("open");
+  fireEvent.click(screen.getByRole("button", { name: /Fill from a list/ }));
+  // Only sensors that hold a list of items now are offered.
+  expect(screen.getByText("1 matching entity")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`${queue}$`) }));
+  expect(details).not.toHaveAttribute("open");
+  // Ids, addresses and nested lists are not offered; an empty first value borrows the next item's.
+  expect(screen.getAllByRole("checkbox").map(box => box.closest("label")?.textContent)).toEqual(["Name · Winter Fizz", "Color · White"]);
+  expect(screen.getByRole("checkbox", { name: /Name/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Color/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+  const line = (attribute: string, label: string) => ({ id: expect.any(String), label, separator: " · ", parts: [{ type: "entity", entity: `home|${queue}`, attribute, yes: "", no: "" }] });
+  const saved = { title: "To taste", eachItem: true, imageEntity: "", moreImages: [], cropImage: true, imageLink: { entity: `home|${queue}`, attribute: "entries.0.image" } };
+  expect(setDashboard).toHaveBeenLastCalledWith({ featuredOptions: { ...saved, fields: [line("entries.0.name", ""), line("entries.0.color", "Color")] } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Color/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+  expect(setDashboard).toHaveBeenLastCalledWith({ featuredOptions: { ...saved, fields: [line("entries.0.name", "")] } });
+});
+
 it("shows several pages as a carousel and a single page without one", () => {
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
