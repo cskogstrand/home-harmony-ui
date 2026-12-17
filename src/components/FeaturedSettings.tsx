@@ -5,7 +5,7 @@ import { todaySectionIcons } from "@/lib/today-sections";
 import { useApp } from "@/contexts/AppContext";
 import { newPlannerId, useFamily } from "@/contexts/FamilyContext";
 import { useI18n } from "@/hooks/use-i18n";
-import { attributeAt, attributePaths, featuredPartText, yesNoValue, featuredUnsavedDescription, featuredUnsavedTitle, isFeaturedImage } from "@/lib/featured";
+import { attributeAt, attributePaths, featuredPartText, yesNoValue, featuredUnsavedDescription, featuredUnsavedTitle, isFeaturedImage, isWebAddress } from "@/lib/featured";
 import { EntityPicker } from "@/components/EntityPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,8 @@ const swap = <T,>(list: T[], index: number, direction: -1 | 1) => {
   [next[index], next[index + direction]] = [next[index + direction], next[index]];
   return next;
 };
+
+const linkKey = (link: NonNullable<FeaturedOptions["imageLink"]>) => `${link.entity} ${link.attribute}`;
 
 function PartEditor({ part, number, count, onChange, onMove, onRemove, disabled }: { part: FeaturedPart; number: number; count: number; onChange: (part: FeaturedPart) => void; onMove: (direction: -1 | 1) => void; onRemove: () => void; disabled: boolean }) {
   const { t, language } = useI18n();
@@ -86,6 +88,11 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
   // Another screen's save replaces an untouched draft.
   if (base !== saved) { setBase(saved); if (JSON.stringify(draft) === JSON.stringify(base)) setDraft(saved); }
   const images = currentHome.entities.filter(isFeaturedImage);
+  // Attributes that hold a web address now, on the entities the lines read; the saved choice stays even when its list is empty.
+  const lineEntities = new Set(draft.fields.flatMap(field => field.parts).flatMap(part => part.type === "entity" ? [part.entity] : []));
+  const linkChoices = currentHome.entities.filter(entity => lineEntities.has(entity.preferenceId)).flatMap(entity =>
+    attributePaths(entity.attributes).filter(path => isWebAddress(attributeAt(entity.attributes, path))).map(attribute => ({ entity: entity.preferenceId, attribute })));
+  for (const link of [saved.imageLink, draft.imageLink]) if (link && !linkChoices.some(choice => linkKey(choice) === linkKey(link))) linkChoices.push(link);
   const setField = (index: number, field: Field) => setDraft(value => ({ ...value, fields: value.fields.map((item, i) => i === index ? field : item) }));
   const moveField = (index: number, direction: -1 | 1) => setDraft(value => ({ ...value, fields: swap(value.fields, index, direction) }));
   const addPart = (index: number, part: FeaturedPart) => setField(index, { ...draft.fields[index], parts: [...draft.fields[index].parts, part] });
@@ -111,7 +118,15 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
       <span>{t("One page per list item")}<span className="block text-muted-foreground">{t("Swipe between the items in a list attribute. Build the lines from the first item, such as entries.0.name; every page reads its own item.")}</span></span>
       <Switch checked={draft.eachItem} disabled={disabled} onCheckedChange={eachItem => setDraft({ ...draft, eachItem })} />
     </label>
+    {linkChoices.length > 0 && <label className="grid gap-2 text-sm">{t("Image from an attribute (optional)")}
+      <select className="min-h-12 w-full min-w-0 rounded-lg border border-input bg-background p-2" value={draft.imageLink ? linkKey(draft.imageLink) : ""} disabled={disabled}
+        onChange={event => setDraft({ ...draft, imageLink: linkChoices.find(link => linkKey(link) === event.target.value) })}>
+        <option value="">{t("Choose an entity instead")}</option>
+        {linkChoices.map(link => <option key={linkKey(link)} value={linkKey(link)}>{link.attribute} · {currentHome.entities.find(entity => entity.preferenceId === link.entity)?.name ?? link.entity}</option>)}
+      </select>
+      <span className="text-muted-foreground">{t("A web address in an attribute, such as entries.0.image. This screen must be able to reach the address.")}</span></label>}
     <div>
+      {!draft.imageLink && <>
       <EntityPicker label={t(draft.eachItem ? "Image for page {number} (optional)" : "Image (optional)", { number: 1 })} entities={images} value={draft.imageEntity} groupByDevice={false}
         clearLabel={t("No image")} disabled={disabled} describedBy="featured-image-help" onChange={imageEntity => setDraft({ ...draft, imageEntity })} />
       <p id="featured-image-help" className="mt-2 text-sm text-muted-foreground">{t("An image or camera entity, or one with a picture in Home Assistant. Left out when it has no picture.")}</p>
@@ -121,7 +136,8 @@ export function FeaturedSettings({ disabled, onDirtyChange }: { disabled: boolea
         <Button type="button" variant="outline" className="justify-self-start" disabled={disabled || draft.moreImages.length >= 49}
           onClick={() => setDraft({ ...draft, moreImages: [...draft.moreImages, ""] })}><Plus aria-hidden="true" />{t("Add image")}</Button>
       </div>}
-      {(draft.imageEntity || draft.eachItem && draft.moreImages.some(Boolean)) && <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
+      </>}
+      {(draft.imageLink || draft.imageEntity || draft.eachItem && draft.moreImages.some(Boolean)) && <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-between gap-4 text-sm">
         <span>{t("Crop the frame to the picture")}<span className="block text-muted-foreground">{t("Leaves out the empty bands beside portrait or wide pictures.")}</span></span>
         <Switch checked={draft.cropImage} disabled={disabled} onCheckedChange={cropImage => setDraft({ ...draft, cropImage })} />
       </label>}

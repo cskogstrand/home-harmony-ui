@@ -45,7 +45,7 @@ export function FeaturedToday() {
   const carousel = useRef<HTMLDivElement>(null);
   const { page: current, setApi } = useCarouselPage(carousel);
   const title = options.title || t("Today’s pick");
-  const configured = !!options.imageEntity || options.fields.some(field => field.parts.length);
+  const configured = !!options.imageEntity || !!options.imageLink || options.fields.some(field => field.parts.length);
   const pages = featuredPages(options, currentHome.entities, language)
     .map(page => ({ ...page, image: homeOnline && page.image && !failed.includes(page.image) ? page.image : undefined }))
     .filter(page => page.image || page.lines.length);

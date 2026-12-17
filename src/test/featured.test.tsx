@@ -136,6 +136,26 @@ it("makes one page per list item, each with its own lines and picture", () => {
   expect(featuredPages({ ...queueOptions, eachItem: false }, queueHome(drinks).entities, "en")).toHaveLength(1);
 });
 
+it("loads each page's picture from a web address in the list, and chooses it once in the editor", () => {
+  const linked = drinks.map((drink, index) => ({ ...drink, image: ["https://soda.example/one.jpg", null, "javascript:alert(1)"][index] }));
+  const imageLink = { entity: `home|${queue}`, attribute: "entries.0.image" };
+  expect(featuredPages({ ...queueOptions, imageLink }, queueHome(linked).entities, "en").map(page => page.image)).toEqual(["https://soda.example/one.jpg", undefined, undefined]);
+  const setDashboard = vi.fn(() => true);
+  const editor = (entries: object[], featuredOptions: FeaturedOptions) => render(<AppContext.Provider value={{ homeOnline: true, currentHome: queueHome(entries) } as never}>
+    <FamilyContext.Provider value={{ dashboard: { ...emptyPlanner().dashboard, featuredOptions }, setDashboard } as never}><FeaturedSettings disabled={false} /></FamilyContext.Provider>
+  </AppContext.Provider>);
+  editor(linked, queueOptions);
+  const choice = screen.getByRole("combobox", { name: /Image from an attribute/ });
+  fireEvent.change(choice, { target: { value: `home|${queue} entries.0.image` } });
+  expect(screen.queryByText("Image for page 1 (optional)")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+  expect(setDashboard).toHaveBeenCalledWith({ featuredOptions: expect.objectContaining({ imageLink }) });
+  cleanup();
+  // An empty list keeps the saved choice.
+  editor([], { ...queueOptions, imageLink });
+  expect(screen.getByRole("combobox", { name: /Image from an attribute/ })).toHaveValue(`home|${queue} entries.0.image`);
+});
+
 it("shows several pages as a carousel and a single page without one", () => {
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });

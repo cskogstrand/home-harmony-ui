@@ -63,27 +63,39 @@ export function featuredLines(options: FeaturedOptions, entities: Entity[], lang
   })).filter(line => line.value);
 }
 
+/** The picture at a web address in an attribute; anything but http(s) is left out. */
+function linkedImage(entities: Entity[], link: NonNullable<FeaturedOptions["imageLink"]>) {
+  const entity = entities.find(item => item.preferenceId === link.entity);
+  const value = entity && attributeAt(entity.attributes, link.attribute);
+  return isWebAddress(value) ? value : undefined;
+}
+export const isWebAddress = (value: unknown): value is string => typeof value === "string" && /^https?:\/\//i.test(value);
+
 // The list position in a path such as `entries.0.name`.
 const listItem = /^(.*?)\.\d+(?=\.|$)/;
 
 /** The card's pages: one, or one per item in the longest list its lines read. Every page reads its own item. */
 export function featuredPages(options: FeaturedOptions, entities: Entity[], language: Language) {
-  const sources = options.eachItem ? options.fields.flatMap(field => field.parts).flatMap(part => {
-    const match = part.type === "entity" && listItem.exec(part.attribute);
-    if (!match || part.type !== "entity") return [];
+  const link = options.imageLink;
+  const parts = options.fields.flatMap(field => field.parts).flatMap(part => part.type === "entity" ? [part] : []);
+  const sources = options.eachItem ? [...parts, ...link ? [link] : []].flatMap(part => {
+    const match = listItem.exec(part.attribute);
+    if (!match) return [];
     const entity = entities.find(item => item.preferenceId === part.entity);
     const list = entity && attributeAt(entity.attributes, match[1]);
     return [{ length: Array.isArray(list) ? list.length : 0, updated: entity?.lastUpdated }];
   }) : [];
-  if (!sources.length) return [{ lines: featuredLines(options, entities, language), image: featuredImageSource(entities, options.imageEntity) }];
+  if (!sources.length) return [{ lines: featuredLines(options, entities, language), image: link ? linkedImage(entities, link) : featuredImageSource(entities, options.imageEntity) }];
   const images = [options.imageEntity, ...options.moreImages];
   // A camera keeps its own timestamp when the list moves up, so the list's change must refresh the picture too.
   const version = encodeURIComponent(sources.map(source => source.updated ?? "").sort().pop()!);
   return Array.from({ length: Math.max(...sources.map(source => source.length)) }, (_, index) => {
     const fields = options.fields.map(field => ({ ...field, parts: field.parts.map(part =>
       part.type === "entity" ? { ...part, attribute: part.attribute.replace(listItem, `$1.${index}`) } : part) }));
+    const lines = featuredLines({ ...options, fields }, entities, language);
+    if (link) return { lines, image: linkedImage(entities, { ...link, attribute: link.attribute.replace(listItem, `$1.${index}`) }) };
     const image = featuredImageSource(entities, images[index] ?? "");
-    return { lines: featuredLines({ ...options, fields }, entities, language), image: image && `${image}&list=${version}` };
+    return { lines, image: image && `${image}&list=${version}` };
   });
 }
 

@@ -137,6 +137,8 @@ const featuredSchema = z.object({
   // One page per item in the list the lines read (`entries.0.name`); `moreImages` are the pictures for page two onwards, "" for none.
   eachItem: z.boolean().default(false),
   moreImages: z.array(z.union([memberSchema, z.literal("")])).max(49).default([]),
+  // A web address in an attribute (`entries.0.image`) is the picture instead of the image entities, one per page.
+  imageLink: z.object({ entity: memberSchema, attribute: z.string().trim().min(1).max(200) }).strict().optional(),
   // The frame takes the picture's own shape (no empty bands beside a portrait picture) instead of the card's width.
   cropImage: z.boolean().default(true),
   fields: z.array(z.object({
