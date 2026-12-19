@@ -52,6 +52,26 @@ script morning_summary:
             locker_room_schedule: !secret home_harmony_locker_room_schedule
       - stop: Return the timetable listing and summary settings
         response_variable: result
+  # Started without waiting, so a failed or hanging download of the rink
+  # schedule cannot stop the morning summary; the automation waits for the
+  # Downloader's own completed event instead.
+  locker_room_schedule_download:
+    alias: Download the rink schedule picture
+    mode: parallel
+    fields:
+      url:
+        required: true
+      subdir:
+        required: true
+      filename:
+        required: true
+    sequence:
+      - action: downloader.download_file
+        data:
+          url: "{{ url }}"
+          subdir: "{{ subdir }}"
+          filename: "{{ filename }}"
+          overwrite: true
 
 rest_command:
   family_timetables:
@@ -64,7 +84,7 @@ rest_command:
   locker_room_schedule_page:
     url: "{{ url }}"
     method: GET
-    timeout: 30
+    timeout: 15
 
 # /media must exist and be writable. Also configure the Downloader integration
 # through Settings > Devices & services with /media as its download directory.

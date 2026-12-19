@@ -121,10 +121,30 @@ for page in [None, {"status": 404, "content": html}, {"status": 200, "content": 
     assert image(page) == {}
 attachments_template = env.from_string(next(action["variables"]["summary_attachments"] for action in actions if "summary_attachments" in action.get("variables", {})))
 found = image({"status": 200, "content": html})
-assert literal_eval(attachments_template.render(timetable_attachments=attachments, locker_room_image=found, download_run="example_run").strip()) == [
+def summary_attachments(downloaded):
+    return literal_eval(attachments_template.render(
+        timetable_attachments=attachments, locker_room_image=found, locker_room_downloaded=downloaded, download_run="example_run",
+    ).strip())
+assert summary_attachments(True) == [
     *attachments, {"media_content_id": "media-source://media_source/local/morning-summary/example_run/garderober.png", "media_content_type": "image/png"},
 ]
-assert literal_eval(attachments_template.render(timetable_attachments=attachments, locker_room_image={}, download_run="example_run").strip()) == attachments
+# A download that failed, hung or never reported completion only loses the locker room.
+assert summary_attachments(False) == attachments
+download_step = next(action for action in actions if action.get("then", [{}])[0].get("parallel"))
+assert actions[actions.index(download_step) - 1]["variables"] == {"locker_room_downloaded": False}
+waiting, starting = download_step["then"][0]["parallel"]
+wait = waiting["sequence"][0]
+assert wait["continue_on_timeout"] is True and wait["timeout"] <= 60
+assert [trigger["event_type"] for trigger in wait["wait_for_trigger"]] == ["downloader_download_completed", "downloader_download_failed"]
+assert all(trigger["event_data"] == {"url": "{{ locker_room_image.url }}", "filename": "{{ locker_room_image.filename }}"} for trigger in wait["wait_for_trigger"])
+downloaded = env.from_string(waiting["sequence"][1]["variables"]["locker_room_downloaded"])
+for trigger, expected in [(None, "False"), ({"event": {"event_type": "downloader_download_failed"}}, "False"),
+                          ({"event": {"event_type": "downloader_download_completed"}}, "True")]:
+    assert downloaded.render(wait={"trigger": trigger}).strip() == expected
+assert starting["action"] == "script.turn_on", "The download must not block or fail the summary"
+assert starting["target"]["entity_id"] == "script.locker_room_schedule_download"
+assert starting["data"]["variables"]["filename"] == "{{ locker_room_image.filename }}"
+assert "{% if locker_room_downloaded %}" in generate["data"]["instructions"]
 
 fields = literal_eval(structure.render(summary_groups=groups).strip())
 assert list(fields) == [group["name"] for group in groups]

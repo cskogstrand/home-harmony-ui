@@ -130,17 +130,42 @@ actions:
             subdir: morning-summary/{{ download_run }}
             filename: '{{ repeat.item.filename }}'
             overwrite: true
+  - variables:
+      locker_room_downloaded: false
   - if:
       - condition: template
         value_template: '{{ locker_room_image.url is defined }}'
     then:
-      - action: downloader.download_file
-        data:
-          url: '{{ locker_room_image.url }}'
-          subdir: morning-summary/{{ download_run }}
-          filename: '{{ locker_room_image.filename }}'
-          overwrite: true
-        continue_on_error: true
+      # The wait starts first so it cannot miss the Downloader's event. Without a
+      # completed event in time, the summary runs without the locker room.
+      - parallel:
+          - sequence:
+              - wait_for_trigger:
+                  - trigger: event
+                    event_type: downloader_download_completed
+                    event_data:
+                      url: '{{ locker_room_image.url }}'
+                      filename: '{{ locker_room_image.filename }}'
+                  - trigger: event
+                    event_type: downloader_download_failed
+                    event_data:
+                      url: '{{ locker_room_image.url }}'
+                      filename: '{{ locker_room_image.filename }}'
+                timeout: 30
+                continue_on_timeout: true
+              - variables:
+                  locker_room_downloaded: >-
+                    {{ wait.trigger is not none
+                       and wait.trigger.event.event_type == 'downloader_download_completed' }}
+          - action: script.turn_on
+            target:
+              entity_id: script.locker_room_schedule_download
+            data:
+              variables:
+                url: '{{ locker_room_image.url }}'
+                subdir: morning-summary/{{ download_run }}
+                filename: '{{ locker_room_image.filename }}'
+            continue_on_error: true
   - variables:
       timetable_attachments: >-
         {% set ns = namespace(attachments=[]) %} {% for page in timetable_pages
@@ -148,7 +173,7 @@ actions:
           {% set ns.attachments = ns.attachments + [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ page.filename, 'media_content_type': page.mime}] %}
         {% endfor %} {{ ns.attachments }}
       summary_attachments: >-
-        {% set extra = [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ locker_room_image.filename, 'media_content_type': locker_room_image.mime}] if locker_room_image.url is defined else [] %}
+        {% set extra = [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ locker_room_image.filename, 'media_content_type': locker_room_image.mime}] if locker_room_downloaded else [] %}
         {{ timetable_attachments + extra }}
   - action: ai_task.generate_data
     data:
@@ -335,7 +360,7 @@ actions:
 
         {% if locker_room.url | default('') %}
         Garderobe for {{ locker_room.team | to_json }} i feltet {{ locker_room.group | to_json }}:
-        {% if locker_room_image.url is defined %}
+        {% if locker_room_downloaded %}
         Bilde {{ timetable_attachments | length + 1 }} er ishallens ukeplan, ikke en
         timeplan. «gard N» betyr garderobe N, og «gard 1&4» betyr garderobe 1 og 4.
         Bruk den bare hvis ukens datoer i bildet omfatter dagens dato. Finn i dagens
