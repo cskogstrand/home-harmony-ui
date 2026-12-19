@@ -90,7 +90,8 @@ actions:
         error: true
   - variables:
       locker_room: '{{ timetable_response.locker_room_schedule }}'
-      locker_room_image: {}
+      # null: the rink calendar could not be read; a list: today's entries for the team.
+      locker_room_times: null
   - if:
       - condition: template
         value_template: >-
@@ -110,17 +111,35 @@ actions:
         response_variable: locker_room_page
         continue_on_error: true
       - variables:
-          # Updates the outer variable; an unreadable page leaves it empty.
-          locker_room_image: >-
+          # Updates the outer variable. Reads only the "I dag" part of an
+          # Infoskjermen calendar post; anything else leaves it null.
+          locker_room_times: >-
             {% set page = locker_room_page if locker_room_page is defined else {} %}
             {% set html = page.content if page.status | default(0) == 200 and page.content is string else '' %}
-            {% set main = html.split('<main', 1)[1] if '<main' in html else '' %}
-            {% set src = ((main | regex_findall('<img[^>]*\\ssrc="([^"]+)"')) or [''])[0] | replace('&amp;', '&') %}
-            {% set origin = ((locker_room.url | regex_findall('^https?://[^/]+')) or [''])[0] %}
-            {% set url = 'https:' ~ src if src.startswith('//') else (origin ~ src if src.startswith('/') else (src if src.startswith('https://') else '')) %}
-            {% set extension = url.split('?')[0].split('#')[0].rsplit('.', 1)[-1] | lower if url else '' %}
-            {% set mime = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'gif': 'image/gif'}.get(extension, '') %}
-            {{ {'url': url, 'mime': mime, 'filename': 'garderober.' ~ extension} if mime else {} }}
+            {% set main = html.split('<main', 1)[1].split('</main>', 1)[0] if '<main' in html else '' %}
+            {% if 'data-post-type="calendar"' not in main %}
+              {{ none }}
+            {% else %}
+              {% set words = '[^0-9A-Za-zÆØÅæøå]+' %}
+              {% set team = ' ' ~ (locker_room.team | regex_replace(words, ' ') | upper | trim) ~ ' ' %}
+              {% set ns = namespace(times=[]) %}
+              {% for day in main.split('class="date-title"')[1:] %}
+                {% set label = ((day | regex_findall('<label[^>]*>([^<]*)</label>')) or [''])[0] | trim | lower %}
+                {% if label == 'i dag' %}
+                  {% for item in day.split('<li')[1:] %}
+                    {% set time = ((item | regex_findall('class="time"[^>]*>([^<]*)<')) or [''])[0] | regex_replace('\\s*-\\s*', '–') | trim %}
+                    {% set summary = ((item | regex_findall('class="summary"[^>]*>([^<]*)<')) or [''])[0]
+                       | replace('&amp;', '&') | replace('&#39;', "'") | replace('&quot;', '"') | replace('&lt;', '<') | replace('&gt;', '>') | trim %}
+                    {% if team | trim and team in ' ' ~ (summary | regex_replace(words, ' ') | upper) ~ ' ' %}
+                      {% set rooms = ((summary | regex_findall('\\(\\s*gard\\s*([^)]*)\\)', true)) or [''])[0]
+                         | regex_replace('\\s*&\\s*', ' og ') | trim %}
+                      {% set ns.times = ns.times + [{'time': time or 'hele dagen', 'summary': summary, 'locker_room': rooms}] %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.times }}
+            {% endif %}
   - repeat:
       for_each: '{{ timetable_pages }}'
       sequence:
@@ -131,55 +150,16 @@ actions:
             filename: '{{ repeat.item.filename }}'
             overwrite: true
   - variables:
-      locker_room_downloaded: false
-  - if:
-      - condition: template
-        value_template: '{{ locker_room_image.url is defined }}'
-    then:
-      # The wait starts first so it cannot miss the Downloader's event. Without a
-      # completed event in time, the summary runs without the locker room.
-      - parallel:
-          - sequence:
-              - wait_for_trigger:
-                  - trigger: event
-                    event_type: downloader_download_completed
-                    event_data:
-                      url: '{{ locker_room_image.url }}'
-                      filename: '{{ locker_room_image.filename }}'
-                  - trigger: event
-                    event_type: downloader_download_failed
-                    event_data:
-                      url: '{{ locker_room_image.url }}'
-                      filename: '{{ locker_room_image.filename }}'
-                timeout: 30
-                continue_on_timeout: true
-              - variables:
-                  locker_room_downloaded: >-
-                    {{ wait.trigger is not none
-                       and wait.trigger.event.event_type == 'downloader_download_completed' }}
-          - action: script.turn_on
-            target:
-              entity_id: script.locker_room_schedule_download
-            data:
-              variables:
-                url: '{{ locker_room_image.url }}'
-                subdir: morning-summary/{{ download_run }}
-                filename: '{{ locker_room_image.filename }}'
-            continue_on_error: true
-  - variables:
       timetable_attachments: >-
         {% set ns = namespace(attachments=[]) %} {% for page in timetable_pages
         %}
           {% set ns.attachments = ns.attachments + [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ page.filename, 'media_content_type': page.mime}] %}
         {% endfor %} {{ ns.attachments }}
-      summary_attachments: >-
-        {% set extra = [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ locker_room_image.filename, 'media_content_type': locker_room_image.mime}] if locker_room_downloaded else [] %}
-        {{ timetable_attachments + extra }}
   - action: ai_task.generate_data
     data:
       entity_id: '{{ timetable_response.ai_task_entity }}'
       task_name: family_daily_summary
-      attachments: '{{ summary_attachments }}'
+      attachments: '{{ timetable_attachments }}'
       structure: >-
         {% set ns = namespace(fields={}) %}
         {% for group in summary_groups %}
@@ -360,22 +340,20 @@ actions:
 
         {% if locker_room.url | default('') %}
         Garderobe for {{ locker_room.team | to_json }} i feltet {{ locker_room.group | to_json }}:
-        {% if locker_room_downloaded %}
-        Bilde {{ timetable_attachments | length + 1 }} er ishallens ukeplan, ikke en
-        timeplan. «gard N» betyr garderobe N, og «gard 1&4» betyr garderobe 1 og 4.
-        Bruk den bare hvis ukens datoer i bildet omfatter dagens dato. Finn i dagens
-        kolonne feltet for nøyaktig dette laget; ikke bland det med nabolag
-        eller lag med lignende navn, som et J foran eller et annet tall. Feltet
-        gjelder en kalenderhendelse for gruppen i dag når istiden i feltet overlapper
-        hendelsens tid (oppmøtet kan være før istiden). Skriv da «garderobe N» ved
-        den hendelsen. Står laget flere ganger i dag, koble hvert felt til
-        hendelsen med samme tid. Ikke legg til nye aktiviteter fra ukeplanen.
-        Er bildet for en annen uke, laget mangler i dag, teksten er avkuttet
-        eller uleselig, eller garderoben ellers er usikker, skriv «garderobe
-        ukjent» ved en ishendelse for laget og ikke gjett.
+        {% if locker_room_times is none %}
+        Ishallens kalender kunne ikke leses i dag. Skriv «garderobe ukjent» ved
+        en is- eller hockeyaktivitet for laget i dag.
+        {% elif locker_room_times | length == 0 %}
+        Ishallens kalender har ingen istid for laget i dag. Har gruppen likevel
+        en is- eller hockeyaktivitet for laget i kalenderen, skriv «garderobe ukjent» ved den.
         {% else %}
-        Ishallens ukeplan kunne ikke hentes. Skriv «garderobe ukjent» ved en
-        ishendelse for laget i dag.
+        Ishallens istider for laget i dag, hentet automatisk (JSON):
+        {{ locker_room_times | to_json }}
+        «locker_room» er garderoben. Skriv «garderobe [locker_room]» ved
+        gruppens kalenderhendelse i dag når istiden overlapper hendelsens tid
+        (oppmøtet kan være før istiden). Står laget flere ganger, koble hver
+        istid til hendelsen med samme tid. Tom locker_room betyr «garderobe ukjent».
+        Ikke legg til nye aktiviteter fra ishallens kalender.
         {% endif %}
         {% endif %}
 

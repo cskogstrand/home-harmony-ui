@@ -66,13 +66,7 @@ assert.equal(automation.initial_state, false);
 assert.equal(settings.locker_room_schedule.url, "", "The locker-room schedule stays off until a household adds its own post");
 assert.ok(settings.summary_groups.slice(1).some(group => group.name === settings.locker_room_schedule.group));
 assert.equal(config.rest_command.locker_room_schedule_page.url, "{{ url }}");
-const lockerDownload = config["script morning_summary"].locker_room_schedule_download;
-assert.equal(lockerDownload.mode, "parallel");
-assert.equal(lockerDownload.sequence[0].action, "downloader.download_file");
-assert.equal(JSON.stringify(automation.actions).match(/downloader\.download_file/g)?.length, 1, "Only timetable pages download inside the summary run");
-const boardFetch = JSON.stringify(automation.actions).match(/rest_command\.locker_room_schedule_page/g);
-assert.equal(boardFetch?.length, 1);
-assert.equal(automation.actions.find(action => action.action === "ai_task.generate_data").data.attachments, "{{ summary_attachments }}");
+assert.equal(automation.actions.find(action => action.action === "ai_task.generate_data").data.attachments, "{{ timetable_attachments }}");
 
 // Guard the time-preservation instructions; model compliance still needs a live run.
 const summaryInstructions = automation.actions.find(action => action.action === "ai_task.generate_data").data.instructions.replace(/\s+/g, " ");
@@ -86,10 +80,9 @@ assert.match(summaryInstructions, /ukebeskjedene på alle vedlagte sider/);
 assert.match(summaryInstructions, /«Reflekskonkurranse», «refleks-konkurranse» og «refleksaksjon».*skal bli en konkret påminnelse om å bruke refleks under riktig barn/);
 assert.match(summaryInstructions, /konkurransen er avsluttet, avlyst eller først gjelder senere/);
 assert.match(summaryInstructions, /Utelat vanlige fag, timeintervaller, ordinær skoleslutt/);
-assert.match(summaryInstructions, /«gard N» betyr garderobe N/);
-assert.match(summaryInstructions, /Bruk den bare hvis ukens datoer i bildet omfatter dagens dato/);
-assert.match(summaryInstructions, /skriv «garderobe ukjent» ved en ishendelse for laget og ikke gjett/);
-assert.match(summaryInstructions, /Ikke legg til nye aktiviteter fra ukeplanen/);
+assert.match(summaryInstructions, /Skriv «garderobe \[locker_room\]» ved gruppens kalenderhendelse/);
+assert.match(summaryInstructions, /Ishallens kalender kunne ikke leses i dag/);
+assert.match(summaryInstructions, /Ikke legg til nye aktiviteter fra ishallens kalender/);
 assert.doesNotMatch(summaryInstructions, /Ta med minst én konkret opplysning|Timeplanen SKAL være representert/);
 assert.doesNotMatch(summaryInstructions, /{{\s*daily_reminder\s*}}/, "Keep automatically inserted reminders out of the AI prompt");
 const notificationTemplate = automation.actions.find(action => action.variables?.notification_message).variables.notification_message;

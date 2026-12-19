@@ -1,6 +1,7 @@
 """Render the actual automation templates offline; requires Jinja2 and PyYAML."""
 
 from ast import literal_eval
+import json
 from pathlib import Path
 import re
 
@@ -77,7 +78,6 @@ attachments = literal_eval(attachment_template.render(timetable_pages=pages, dow
 assert [item["media_content_id"] for item in attachments] == [
     "media-source://media_source/local/morning-summary/example_run/" + page["filename"] for page in pages
 ]
-assert generate["data"]["attachments"] == "{{ summary_attachments }}"
 for wrong_groups in [
     groups[:3],
     [*groups, {"name": "Duplicate", "timetable_member": groups[3]["timetable_member"]}],
@@ -85,66 +85,70 @@ for wrong_groups in [
 ]:
     assert literal_eval(owner_invalid.render(**{**page_context, "summary_groups": wrong_groups}).strip()) is True
 
-# The rink schedule is an Infoskjermen post page; its picture must be found and attached.
-env.filters["regex_findall"] = lambda value, pattern: re.findall(pattern, value)
-locker_variables = next(action for action in actions if "locker_room_image" in action.get("variables", {}) and "locker_room" in action["variables"])
+# The rink calendar is an Infoskjermen calendar post; today's entries for the team are read as text.
+env.filters["regex_findall"] = lambda value, pattern, ignorecase=False: re.findall(pattern, value, re.I if ignorecase else 0)
+env.filters["regex_replace"] = lambda value, pattern="", replacement="", ignorecase=False: re.sub(pattern, replacement, value, flags=re.I if ignorecase else 0)
+env.globals["none"] = None
+locker_variables = next(action for action in actions if "locker_room_times" in action.get("variables", {}) and "locker_room" in action["variables"])
 assert locker_variables["variables"]["locker_room"] == "{{ timetable_response.locker_room_schedule }}"
+assert locker_variables["variables"]["locker_room_times"] is None
 locker_guard = actions[actions.index(locker_variables) + 1]
 assert locker_guard["then"][0]["error"] is True
 locker_invalid = env.from_string(locker_guard["if"][0]["value_template"])
 fetch = actions[actions.index(locker_variables) + 2]["then"]
 assert fetch[0]["action"] == "rest_command.locker_room_schedule_page" and fetch[0]["continue_on_error"] is True
-image_template = env.from_string(fetch[1]["variables"]["locker_room_image"])
-board = {"url": "https://board.example/remote/boards/EXAMPLE/posts/1", "team": "Lag A", "group": "Person C"}
+times_template = env.from_string(fetch[1]["variables"]["locker_room_times"])
+board = {"url": "https://board.example/remote/boards/EXAMPLE/posts/1", "team": "Lag 7", "group": "Person C"}
 for setting, wrong in [
     ({**board, "url": ""}, False), (board, False), ({**board, "team": ""}, True),
     ({**board, "group": "Felles"}, True), ({**board, "group": "Unknown"}, True), (None, True),
 ]:
     assert literal_eval(locker_invalid.render(locker_room=setting, summary_groups=groups).strip()) is wrong
-html = (
-    '<html><head><link rel="icon" href="/favicon.png"></head><body><nav><img src="//cdn.example/icon.svg"></nav>'
-    '<main><div class="image-container"><img loading="lazy" src="/images/lib/example.png?v=1&amp;x=2" alt=""></div></main></body></html>'
+
+def entry(time, summary, all_day="false"):
+    time_label = f'<label class="time">{time}</label>' if time else ""
+    return (f'<li data-all-day="{all_day}" style=""><div class="color-circle"></div><div class="text-container">'
+            f'{time_label}\n<p class="summary">{summary}</p></div></li>')
+def calendar(*days):
+    body = "".join(f'<div class="date-title"><label class="text-sm">{label}</label></div>' + "".join(items) for label, items in days)
+    return (f'<html><body><nav><label>Lag 7 (gard 9)</label></nav><main><div class="card detailed calendar " data-post-type="calendar">'
+            f'<ul class="padded ">{body}</ul></div></main></body></html>')
+html = calendar(
+    ("I dag", [
+        entry("10:00 - 10:50", "Lag 7  Foreldrekamp (gard 2&amp;1)"),
+        entry("11:00 - 11:50", "JLag 7 (gard 4)"),
+        entry("12:00 - 13:00", "Lag 71 (gard 5)"),
+        entry("15:00 - 16:20", "lag 7 (Gard 1)"),
+        entry("", "Lag 7 cup", all_day="true"),
+        entry("17:00 - 18:20", "Lag 8 (gard 2)"),
+    ]),
+    ("I morgen", [entry("09:00 - 10:00", "Lag 7 (gard 3)")]),
 )
-def image(page=None, setting=board):
+def times(page=None, setting=board):
     context = {"locker_room": setting} | ({} if page is None else {"locker_room_page": page})
-    return literal_eval(image_template.render(**context).strip())
-assert image({"status": 200, "content": html}) == {
-    "url": "https://board.example/images/lib/example.png?v=1&x=2", "mime": "image/png", "filename": "garderober.png",
-}
-assert image({"status": 200, "content": html.replace('src="/images', 'src="//cdn.example/images').replace(".png?", ".jpg?")})["url"] == (
-    "https://cdn.example/images/lib/example.jpg?v=1&x=2"
-)
-for page in [None, {"status": 404, "content": html}, {"status": 200, "content": {"json": True}},
-             {"status": 200, "content": "<main><p>No picture</p></main>"},
-             {"status": 200, "content": html.replace(".png?", ".svg?")},
-             {"status": 200, "content": html.replace('src="/images', 'src="http://board.example/images')}]:
-    assert image(page) == {}
-attachments_template = env.from_string(next(action["variables"]["summary_attachments"] for action in actions if "summary_attachments" in action.get("variables", {})))
-found = image({"status": 200, "content": html})
-def summary_attachments(downloaded):
-    return literal_eval(attachments_template.render(
-        timetable_attachments=attachments, locker_room_image=found, locker_room_downloaded=downloaded, download_run="example_run",
-    ).strip())
-assert summary_attachments(True) == [
-    *attachments, {"media_content_id": "media-source://media_source/local/morning-summary/example_run/garderober.png", "media_content_type": "image/png"},
+    return literal_eval(times_template.render(**context).strip())
+assert times({"status": 200, "content": html}) == [
+    {"time": "10:00–10:50", "summary": "Lag 7  Foreldrekamp (gard 2&1)", "locker_room": "2 og 1"},
+    {"time": "15:00–16:20", "summary": "lag 7 (Gard 1)", "locker_room": "1"},
+    {"time": "hele dagen", "summary": "Lag 7 cup", "locker_room": ""},
 ]
-# A download that failed, hung or never reported completion only loses the locker room.
-assert summary_attachments(False) == attachments
-download_step = next(action for action in actions if action.get("then", [{}])[0].get("parallel"))
-assert actions[actions.index(download_step) - 1]["variables"] == {"locker_room_downloaded": False}
-waiting, starting = download_step["then"][0]["parallel"]
-wait = waiting["sequence"][0]
-assert wait["continue_on_timeout"] is True and wait["timeout"] <= 60
-assert [trigger["event_type"] for trigger in wait["wait_for_trigger"]] == ["downloader_download_completed", "downloader_download_failed"]
-assert all(trigger["event_data"] == {"url": "{{ locker_room_image.url }}", "filename": "{{ locker_room_image.filename }}"} for trigger in wait["wait_for_trigger"])
-downloaded = env.from_string(waiting["sequence"][1]["variables"]["locker_room_downloaded"])
-for trigger, expected in [(None, "False"), ({"event": {"event_type": "downloader_download_failed"}}, "False"),
-                          ({"event": {"event_type": "downloader_download_completed"}}, "True")]:
-    assert downloaded.render(wait={"trigger": trigger}).strip() == expected
-assert starting["action"] == "script.turn_on", "The download must not block or fail the summary"
-assert starting["target"]["entity_id"] == "script.locker_room_schedule_download"
-assert starting["data"]["variables"]["filename"] == "{{ locker_room_image.filename }}"
-assert "{% if locker_room_downloaded %}" in generate["data"]["instructions"]
+assert times({"status": 200, "content": calendar(("I dag", [entry("17:00 - 18:20", "Lag 8 (gard 2)")]))}) == []
+assert times({"status": 200, "content": calendar(("I morgen", [entry("09:00 - 10:00", "Lag 7 (gard 3)")]))}) == []
+# An unreachable or unexpected page is unknown, not "no ice time today".
+for page in [None, {"status": 503, "content": html}, {"status": 200, "content": {"json": True}},
+             {"status": 200, "content": html.replace('data-post-type="calendar"', 'data-post-type="image"')},
+             {"status": 200, "content": "<html><body>Not found</body></html>"}]:
+    assert times(page) is None
+assert generate["data"]["attachments"] == "{{ timetable_attachments }}"
+env.filters["to_json"] = lambda value: json.dumps(value, ensure_ascii=False)
+prompt = env.from_string(generate["data"]["instructions"][generate["data"]["instructions"].index("{% if locker_room.url"):generate["data"]["instructions"].index("Husk: Hold")])
+def rendered_prompt(found, setting=board):
+    return " ".join(prompt.render(locker_room=setting, locker_room_times=found).split())
+assert "kunne ikke leses" in rendered_prompt(None)
+assert "ingen istid for laget i dag" in rendered_prompt([])
+found = times({"status": 200, "content": html})
+assert '"locker_room": "2 og 1"' in rendered_prompt(found) and "Ikke legg til nye aktiviteter" in rendered_prompt(found)
+assert rendered_prompt(None, {**board, "url": ""}) == ""
 
 fields = literal_eval(structure.render(summary_groups=groups).strip())
 assert list(fields) == [group["name"] for group in groups]
