@@ -88,6 +88,39 @@ actions:
           Use uploaded timetable PNGs or external PNG, JPEG, WebP or GIF URLs
           with a matching file extension.
         error: true
+  - variables:
+      locker_room: '{{ timetable_response.locker_room_schedule }}'
+      locker_room_image: {}
+  - if:
+      - condition: template
+        value_template: >-
+          {{ locker_room is not mapping
+             or (locker_room.url | default('') | length > 0 and (not (locker_room.team | default(''))
+               or locker_room.group | default('') not in summary_groups[1:] | map(attribute='name') | list)) }}
+    then:
+      - stop: home_harmony_locker_room_schedule needs a team and the name of a personal summary group when its url is set.
+        error: true
+  - if:
+      - condition: template
+        value_template: "{{ locker_room.url | default('') | length > 0 }}"
+    then:
+      - action: rest_command.locker_room_schedule_page
+        data:
+          url: '{{ locker_room.url }}'
+        response_variable: locker_room_page
+        continue_on_error: true
+      - variables:
+          # Updates the outer variable; an unreadable page leaves it empty.
+          locker_room_image: >-
+            {% set page = locker_room_page if locker_room_page is defined else {} %}
+            {% set html = page.content if page.status | default(0) == 200 and page.content is string else '' %}
+            {% set main = html.split('<main', 1)[1] if '<main' in html else '' %}
+            {% set src = ((main | regex_findall('<img[^>]*\\ssrc="([^"]+)"')) or [''])[0] | replace('&amp;', '&') %}
+            {% set origin = ((locker_room.url | regex_findall('^https?://[^/]+')) or [''])[0] %}
+            {% set url = 'https:' ~ src if src.startswith('//') else (origin ~ src if src.startswith('/') else (src if src.startswith('https://') else '')) %}
+            {% set extension = url.split('?')[0].split('#')[0].rsplit('.', 1)[-1] | lower if url else '' %}
+            {% set mime = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'gif': 'image/gif'}.get(extension, '') %}
+            {{ {'url': url, 'mime': mime, 'filename': 'garderober.' ~ extension} if mime else {} }}
   - repeat:
       for_each: '{{ timetable_pages }}'
       sequence:
@@ -97,17 +130,31 @@ actions:
             subdir: morning-summary/{{ download_run }}
             filename: '{{ repeat.item.filename }}'
             overwrite: true
+  - if:
+      - condition: template
+        value_template: '{{ locker_room_image.url is defined }}'
+    then:
+      - action: downloader.download_file
+        data:
+          url: '{{ locker_room_image.url }}'
+          subdir: morning-summary/{{ download_run }}
+          filename: '{{ locker_room_image.filename }}'
+          overwrite: true
+        continue_on_error: true
   - variables:
       timetable_attachments: >-
         {% set ns = namespace(attachments=[]) %} {% for page in timetable_pages
         %}
           {% set ns.attachments = ns.attachments + [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ page.filename, 'media_content_type': page.mime}] %}
         {% endfor %} {{ ns.attachments }}
+      summary_attachments: >-
+        {% set extra = [{'media_content_id': 'media-source://media_source/local/morning-summary/' ~ download_run ~ '/' ~ locker_room_image.filename, 'media_content_type': locker_room_image.mime}] if locker_room_image.url is defined else [] %}
+        {{ timetable_attachments + extra }}
   - action: ai_task.generate_data
     data:
       entity_id: '{{ timetable_response.ai_task_entity }}'
       task_name: family_daily_summary
-      attachments: '{{ timetable_attachments }}'
+      attachments: '{{ summary_attachments }}'
       structure: >-
         {% set ns = namespace(fields={}) %}
         {% for group in summary_groups %}
@@ -186,7 +233,7 @@ actions:
         Ved uleselig bilde, usikker uke eller manglende dag: si kort hva som
         ikke kunne avklares.
 
-        Hvis det ikke er bilder vedlagt, skriv "Timeplan mangler" under "{{ shared_group }}".
+        Hvis det ikke er timeplanbilder vedlagt, skriv "Timeplan mangler" under "{{ shared_group }}".
         Ikke dikt opp timeplandetaljer.
 
 
@@ -285,6 +332,27 @@ actions:
 
         {% endfor %}
 
+
+        {% if locker_room.url | default('') %}
+        Garderobe for {{ locker_room.team | to_json }} i feltet {{ locker_room.group | to_json }}:
+        {% if locker_room_image.url is defined %}
+        Bilde {{ timetable_attachments | length + 1 }} er ishallens ukeplan, ikke en
+        timeplan. «gard N» betyr garderobe N, og «gard 1&4» betyr garderobe 1 og 4.
+        Bruk den bare hvis ukens datoer i bildet omfatter dagens dato. Finn i dagens
+        kolonne feltet for nøyaktig dette laget; ikke bland det med nabolag
+        eller lag med lignende navn, som et J foran eller et annet tall. Feltet
+        gjelder en kalenderhendelse for gruppen i dag når istiden i feltet overlapper
+        hendelsens tid (oppmøtet kan være før istiden). Skriv da «garderobe N» ved
+        den hendelsen. Står laget flere ganger i dag, koble hvert felt til
+        hendelsen med samme tid. Ikke legg til nye aktiviteter fra ukeplanen.
+        Er bildet for en annen uke, laget mangler i dag, teksten er avkuttet
+        eller uleselig, eller garderoben ellers er usikker, skriv «garderobe
+        ukjent» ved en ishendelse for laget og ikke gjett.
+        {% else %}
+        Ishallens ukeplan kunne ikke hentes. Skriv «garderobe ukjent» ved en
+        ishendelse for laget i dag.
+        {% endif %}
+        {% endif %}
 
         Husk: Hold alle opplysninger for hver gruppe samlet i riktig tekstfelt.
         Bruk tom tekst for grupper uten opplysninger.

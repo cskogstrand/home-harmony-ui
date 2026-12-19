@@ -58,10 +58,17 @@ for (const value of [
   ...Object.values(settings.weekly_reminders),
   exampleSecrets.home_harmony_morning_scene,
   settings.calendar_prefix,
+  settings.locker_room_schedule.team,
 ]) {
   assert.ok(!genericFiles.includes(value), `Personal setting leaked into generic YAML: ${value}`);
 }
 assert.equal(automation.initial_state, false);
+assert.equal(settings.locker_room_schedule.url, "", "The locker-room schedule stays off until a household adds its own post");
+assert.ok(settings.summary_groups.slice(1).some(group => group.name === settings.locker_room_schedule.group));
+assert.equal(config.rest_command.locker_room_schedule_page.url, "{{ url }}");
+const boardFetch = JSON.stringify(automation.actions).match(/rest_command\.locker_room_schedule_page/g);
+assert.equal(boardFetch?.length, 1);
+assert.equal(automation.actions.find(action => action.action === "ai_task.generate_data").data.attachments, "{{ summary_attachments }}");
 
 // Guard the time-preservation instructions; model compliance still needs a live run.
 const summaryInstructions = automation.actions.find(action => action.action === "ai_task.generate_data").data.instructions.replace(/\s+/g, " ");
@@ -75,6 +82,10 @@ assert.match(summaryInstructions, /ukebeskjedene på alle vedlagte sider/);
 assert.match(summaryInstructions, /«Reflekskonkurranse», «refleks-konkurranse» og «refleksaksjon».*skal bli en konkret påminnelse om å bruke refleks under riktig barn/);
 assert.match(summaryInstructions, /konkurransen er avsluttet, avlyst eller først gjelder senere/);
 assert.match(summaryInstructions, /Utelat vanlige fag, timeintervaller, ordinær skoleslutt/);
+assert.match(summaryInstructions, /«gard N» betyr garderobe N/);
+assert.match(summaryInstructions, /Bruk den bare hvis ukens datoer i bildet omfatter dagens dato/);
+assert.match(summaryInstructions, /skriv «garderobe ukjent» ved en ishendelse for laget og ikke gjett/);
+assert.match(summaryInstructions, /Ikke legg til nye aktiviteter fra ukeplanen/);
 assert.doesNotMatch(summaryInstructions, /Ta med minst én konkret opplysning|Timeplanen SKAL være representert/);
 assert.doesNotMatch(summaryInstructions, /{{\s*daily_reminder\s*}}/, "Keep automatically inserted reminders out of the AI prompt");
 const notificationTemplate = automation.actions.find(action => action.variables?.notification_message).variables.notification_message;

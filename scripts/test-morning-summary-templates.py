@@ -77,13 +77,54 @@ attachments = literal_eval(attachment_template.render(timetable_pages=pages, dow
 assert [item["media_content_id"] for item in attachments] == [
     "media-source://media_source/local/morning-summary/example_run/" + page["filename"] for page in pages
 ]
-assert generate["data"]["attachments"] == "{{ timetable_attachments }}"
+assert generate["data"]["attachments"] == "{{ summary_attachments }}"
 for wrong_groups in [
     groups[:3],
     [*groups, {"name": "Duplicate", "timetable_member": groups[3]["timetable_member"]}],
     [{**groups[0], "timetable_member": groups[3]["timetable_member"]}, *groups[1:3]],
 ]:
     assert literal_eval(owner_invalid.render(**{**page_context, "summary_groups": wrong_groups}).strip()) is True
+
+# The rink schedule is an Infoskjermen post page; its picture must be found and attached.
+env.filters["regex_findall"] = lambda value, pattern: re.findall(pattern, value)
+locker_variables = next(action for action in actions if "locker_room_image" in action.get("variables", {}) and "locker_room" in action["variables"])
+assert locker_variables["variables"]["locker_room"] == "{{ timetable_response.locker_room_schedule }}"
+locker_guard = actions[actions.index(locker_variables) + 1]
+assert locker_guard["then"][0]["error"] is True
+locker_invalid = env.from_string(locker_guard["if"][0]["value_template"])
+fetch = actions[actions.index(locker_variables) + 2]["then"]
+assert fetch[0]["action"] == "rest_command.locker_room_schedule_page" and fetch[0]["continue_on_error"] is True
+image_template = env.from_string(fetch[1]["variables"]["locker_room_image"])
+board = {"url": "https://board.example/remote/boards/EXAMPLE/posts/1", "team": "Lag A", "group": "Person C"}
+for setting, wrong in [
+    ({**board, "url": ""}, False), (board, False), ({**board, "team": ""}, True),
+    ({**board, "group": "Felles"}, True), ({**board, "group": "Unknown"}, True), (None, True),
+]:
+    assert literal_eval(locker_invalid.render(locker_room=setting, summary_groups=groups).strip()) is wrong
+html = (
+    '<html><head><link rel="icon" href="/favicon.png"></head><body><nav><img src="//cdn.example/icon.svg"></nav>'
+    '<main><div class="image-container"><img loading="lazy" src="/images/lib/example.png?v=1&amp;x=2" alt=""></div></main></body></html>'
+)
+def image(page=None, setting=board):
+    context = {"locker_room": setting} | ({} if page is None else {"locker_room_page": page})
+    return literal_eval(image_template.render(**context).strip())
+assert image({"status": 200, "content": html}) == {
+    "url": "https://board.example/images/lib/example.png?v=1&x=2", "mime": "image/png", "filename": "garderober.png",
+}
+assert image({"status": 200, "content": html.replace('src="/images', 'src="//cdn.example/images').replace(".png?", ".jpg?")})["url"] == (
+    "https://cdn.example/images/lib/example.jpg?v=1&x=2"
+)
+for page in [None, {"status": 404, "content": html}, {"status": 200, "content": {"json": True}},
+             {"status": 200, "content": "<main><p>No picture</p></main>"},
+             {"status": 200, "content": html.replace(".png?", ".svg?")},
+             {"status": 200, "content": html.replace('src="/images', 'src="http://board.example/images')}]:
+    assert image(page) == {}
+attachments_template = env.from_string(next(action["variables"]["summary_attachments"] for action in actions if "summary_attachments" in action.get("variables", {})))
+found = image({"status": 200, "content": html})
+assert literal_eval(attachments_template.render(timetable_attachments=attachments, locker_room_image=found, download_run="example_run").strip()) == [
+    *attachments, {"media_content_id": "media-source://media_source/local/morning-summary/example_run/garderober.png", "media_content_type": "image/png"},
+]
+assert literal_eval(attachments_template.render(timetable_attachments=attachments, locker_room_image={}, download_run="example_run").strip()) == attachments
 
 fields = literal_eval(structure.render(summary_groups=groups).strip())
 assert list(fields) == [group["name"] for group in groups]

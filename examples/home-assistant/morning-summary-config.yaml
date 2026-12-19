@@ -49,6 +49,7 @@ script morning_summary:
             calendar_prefix: !secret home_harmony_calendar_prefix
             summary_groups: !secret home_harmony_summary_groups
             weekly_reminders: !secret home_harmony_weekly_reminders
+            locker_room_schedule: !secret home_harmony_locker_room_schedule
       - stop: Return the timetable listing and summary settings
         response_variable: result
 
@@ -57,6 +58,11 @@ rest_command:
     url: !secret home_harmony_timetables_url
     headers:
       X-Home-Harmony-Key: !secret home_harmony_timetable_api_key
+    method: GET
+    timeout: 30
+  # Public Infoskjermen post page; the automation reads its picture's address.
+  locker_room_schedule_page:
+    url: "{{ url }}"
     method: GET
     timeout: 30
 
