@@ -4,6 +4,11 @@
 
 - Make all changes directly on `main` unless the user explicitly asks to create or work on another branch.
 
+## Releases
+
+- Never bump `VERSION`, create tags or write release notes by hand. The owner releases by running `./deploy.sh` (`patch` by default, or `minor`/`major`) on their own machine after the changes are pushed to `main`. It bumps the version, runs every check, commits, pushes and waits for the release workflow, which publishes the image, the Home Assistant version and the changelog.
+- In a cloud session, push the changes to `main` and tell the owner to run `./deploy.sh` locally; it needs Docker, Poppler and a signed-in GitHub CLI, which the cloud container lacks. See [docs/development.md](docs/development.md#deploying-this-repository).
+
 ## Task-specific documentation
 
 Before editing, read the documents relevant to the task and follow their links as needed. Skip unrelated guides. Update the relevant documentation when changing the behavior it describes.
