@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.11
+
+<!-- release-source: c78952b1081c1ef63fc3ee3e378739a374966f3d -->
+
+- feat: show labels from Home Assistant on calendar plans
+- feat: read locker rooms from the rink's Infoskjermen calendar post
+- fix: keep the morning summary when the rink schedule cannot be fetched
+- feat: add locker rooms from a rink schedule to the morning summary
+
 ## 0.11.10
 
 <!-- release-source: 75dcf4bbdaa59962e955677a8a083ad024e90507 -->
