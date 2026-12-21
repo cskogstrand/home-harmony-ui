@@ -2,7 +2,7 @@ import { MessageError, type Message } from "@/lib/i18n";
 import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Trash2, ImageOff, Maximize2, PencilOff, ListTodo, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Trash2, ImageOff, Maximize2, PencilOff, ListTodo, Tag, type LucideIcon } from "lucide-react";
 import type { PlannerArtwork } from "../../shared/configuration";
 import { PanelTitle } from "./PanelTitle";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -48,6 +48,11 @@ export function PanelHeading({ title, icon, artwork, to, label = "View all" }: {
   const { message } = useI18n();
   return <div className="panel-heading"><PanelTitle icon={icon} artwork={artwork}>{title}</PanelTitle>{to && <Link to={to} className="text-link">{message(label)}<ArrowUpRight size={17} aria-hidden="true" /></Link>}</div>;
 }
+/** Short labels from Home Assistant on an event, such as a locker room; nothing when the event has none. */
+export function EventLabels({ labels }: { labels?: string[] }) {
+  if (!labels?.length) return null;
+  return <span className="event-labels">{labels.map(label => <span key={label} className="event-label"><Tag aria-hidden="true" />{label}</span>)}</span>;
+}
 export function EventButton({ event, onClick, showDate = false, showMember = false, hideMember = false, continuesBefore = false, continuesAfter = false }: { event: FamilyEvent; onClick: () => void; showDate?: boolean; showMember?: boolean; hideMember?: boolean; continuesBefore?: boolean; continuesAfter?: boolean }) {
   const { t, dateLabel, eventTimeLabel } = useI18n();
   const { memberName, memberColor, today, time } = useFamily();
@@ -57,6 +62,7 @@ export function EventButton({ event, onClick, showDate = false, showMember = fal
   return <button type="button" className={`event-button press-feedback${continuesBefore ? " event-continues-before" : ""}${continuesAfter ? " event-continues-after" : ""}`} style={{ "--member": memberColor(event.member) } as React.CSSProperties} onClick={onClick}>
     <div className="event-title"><strong>{continuesBefore && <ChevronLeft size={13} aria-hidden="true" />}{event.title || (event.wasteCollection && t("Waste collection"))}{continuesAfter && <ChevronRight size={13} aria-hidden="true" />}</strong>{event.icon && <PlannerIcon icon={event.icon} size={16} aria-hidden="true" />}{event.todo && <ListTodo size={16} role="img" aria-label={t("Task")} />}{event.wasteCollection && <WasteTypeIcons title={event.title} size={16} />}</div>
     <div className="event-time"><span className={showDate ? undefined : "sr-only"}>{dates}</span> <time>{event.wasteCollection ? t(isWasteCollected(event.date, today, time) ? "Picked up today" : "Waste collection") : eventTimeLabel(event)}</time></div>
+    <EventLabels labels={event.labels} />
     {details && <small>{details}</small>}
     {continuesBefore && <span className="sr-only">{t("Starts before this week.")}</span>}{continuesAfter && <span className="sr-only">{t("Ends after this week.")}</span>}
   </button>;
@@ -163,7 +169,7 @@ export function EventEditor({ open, onOpenChange, onSaved, event, date, member }
   const deleteButton = deletable && <Button type="button" variant="ghost" disabled={!canDelete || confirmDelete} onClick={() => { setError(""); setConfirmDelete(true); }}><Trash2 size={16} />{t("Delete")}</Button>;
   return <Dialog open={open} onOpenChange={value => { if (!busy) onOpenChange(value); }}><DialogContent>
     <DialogHeader><DialogTitle className={event?.wasteCollection ? "flex items-start gap-2" : undefined}>{event?.wasteCollection && <WasteTypeIcons title={event.title} />}{editingRemote ? event.title || (event.wasteCollection && t("Waste collection")) : event ? t("A moment in your week") : t("Make a little plan")}</DialogTitle><DialogDescription className={editingUnsupported && !event.wasteCollection ? "sr-only" : undefined}>{readOnlyReason || (remote ? t("Save to Home Assistant and its connected calendar. Times use {timeZone}.", { timeZone: currentHome.timeZone }) : t("Saved to the family calendar on this screen."))}</DialogDescription></DialogHeader>
-    {readOnly ? <div className="dialog-form-body space-y-3 break-words"><p>{dateLabel(event.date)} · {event.wasteCollection ? t(isWasteCollected(event.date, today, time) ? "Picked up today" : "Waste collection") : eventTimeLabel(event)} · {memberName(event.member)}</p>{event.location && <p>{event.location}</p>}{event.note && <EventDescription value={event.note} />}<a className="text-link" href={`${haUrl}/calendar`} target="_blank" rel="noreferrer">{t("Open calendar in Home Assistant")}</a><div className="form-actions">{deleteButton}
+    {readOnly ? <div className="dialog-form-body space-y-3 break-words"><p>{dateLabel(event.date)} · {event.wasteCollection ? t(isWasteCollected(event.date, today, time) ? "Picked up today" : "Waste collection") : eventTimeLabel(event)} · {memberName(event.member)}</p><EventLabels labels={event.labels} />{event.location && <p>{event.location}</p>}{event.note && <EventDescription value={event.note} />}<a className="text-link" href={`${haUrl}/calendar`} target="_blank" rel="noreferrer">{t("Open calendar in Home Assistant")}</a><div className="form-actions">{deleteButton}
       {editingUnsupported && !event.wasteCollection && <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label={t("Editing unavailable")}><PencilOff size={18} aria-hidden="true" /></Button></PopoverTrigger>
         <PopoverContent side="top" align="end" className="max-w-[calc(100vw-2rem)] text-sm" aria-label={t("Editing unavailable")}>{readOnlyReason}</PopoverContent>
       </Popover>}
@@ -178,7 +184,7 @@ export function EventEditor({ open, onOpenChange, onSaved, event, date, member }
         {!draft.allDay && <label>{t("Time")}<input type="time" required step={editingRemote ? 1 : 60} value={draft.time} onChange={e => moveStart(draft.date, e.target.value)} /></label>}</div>
       <div className="form-row">{remote && <label>{t("End date")}<input type="date" required min={draft.date} max="2100-12-31" value={endDate} onChange={e => setEndDate(e.target.value)} /></label>}{!draft.allDay && <label>{t("End time{value1}", { value1: remote ? "" : t(" (optional)") })}<input type="time" required={remote} step={editingRemote ? 1 : 60} value={endTime} onChange={e => setEndTime(e.target.value)} /></label>}</div>
       <label>{t("Who’s going?")}<select required disabled={editingRemote} value={draft.member} onChange={e => { setDraft({ ...draft, member: e.target.value as MemberId }); setCalendarId(""); setError(""); }}><MemberOptions />{draft.member && !members.some(m => m.id === draft.member) && <option value={draft.member}>{memberName(draft.member)}</option>}</select></label>
-      {editingRemote && <><p>{t("Calendar: {value1}", { value1: calendar?.name })}</p></>}
+      {editingRemote && <><p>{t("Calendar: {value1}", { value1: calendar?.name })}</p><EventLabels labels={event?.labels} /></>}
       {remote && !editingRemote && <><EntityPicker label={t("Calendar")} placeholder={t("Choose a calendar")} entities={calendars} value={calendar?.preferenceId ?? ""} disabled={busy} disabledReason={entity => !writable.includes(entity) ? t("Read-only or unavailable") : ""} onChange={value => { setCalendarId(value); setError(""); }} />
         {homeOnline && !writable.length && <p role="status">{t("No writable calendar is available for {value1}. Assign a calendar that supports creating events in ", { value1: memberName(draft.member) })}<Link className="text-link" to="/settings/calendars">{t("Home settings")}</Link>.</p>}</>}
       {editingRemote && draft.note && <EventDescription value={draft.note} />}

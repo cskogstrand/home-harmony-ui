@@ -238,6 +238,8 @@ const plannerObjectSchema = z.object({
   calendarMembers: settingsRecord(keySchema, memberSchema).default({}),
   // Optional marker on a calendar's events, from the shopping list icon set. Kept when a calendar is unlinked, so re-adding restores it.
   calendarIcons: settingsRecord(keySchema, z.enum(shoppingListIcons)).default({}),
+  // Optional short labels, such as a locker room, on a person's timed calendar events: person → sensor with an `entries` list.
+  eventLabelEntities: settingsRecord(keySchema, memberSchema).default({}),
   todoLists: settingsRecord(keySchema, z.object({ kind: z.enum(["daily", "shopping", "tasks", "homework"]), member: memberSchema, display: todoDisplaySchema.optional() }).strict()).default({}),
 }).strict();
 function preserveCameraNotifications(planner: z.infer<typeof plannerObjectSchema>): z.input<typeof plannerObjectSchema> {

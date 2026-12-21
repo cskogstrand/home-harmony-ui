@@ -355,6 +355,10 @@ fieldset.settings-card > legend + * { clear: both; }
 .event-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; font-size: var(--type-meta); line-height: 1.4; font-variant-numeric: tabular-nums; }
 .event-button small { display: block; font-size: var(--type-caption); line-height: 1.4; overflow-wrap: break-word; hyphens: auto; color: color-mix(in srgb, var(--event-ink) 85%, var(--event-surface)); }
 .family-lane .event-button { margin-bottom: .5rem; }
+.event-labels { display: flex; flex-wrap: wrap; gap: .25rem; }
+.event-label { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .1rem .5rem; border: 1px solid color-mix(in srgb, var(--event-ink, hsl(var(--foreground))) 35%, transparent); border-radius: var(--radius-capsule); font-size: var(--type-caption); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.event-label svg { width: 1em; height: 1em; flex-shrink: 0; }
+@media (forced-colors: active) { .event-label { border-color: CanvasText; } }
 @media (hover: hover) { .event-button:hover { background: color-mix(in srgb, var(--event-ink) 8%, var(--event-surface)); } }
 @media (prefers-contrast: more) { .event-button { border-color: currentColor; } }
 @media (forced-colors: active) { .event-button { background: Canvas; color: ButtonText; border-color: ButtonText; } .event-button small { color: ButtonText; } .event-button::before { background: ButtonText; } }

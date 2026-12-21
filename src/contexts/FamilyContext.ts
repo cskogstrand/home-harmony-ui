@@ -16,6 +16,8 @@ export type FamilyEvent = z.infer<typeof eventSchema> & {
   todo?: { list: string; kind: TodoListKind };
   wasteCollection?: boolean;
   icon?: PlannerIcon;
+  /** Short texts from the person's event-label sensor whose time overlaps this event, such as a locker room. */
+  labels?: string[];
 };
 export type ListItem = z.infer<typeof itemSchema>;
 export type MemberId = z.infer<typeof memberSchema>;
@@ -87,6 +89,7 @@ interface FamilyContextValue extends FamilyState {
   moveSmartHomeCard: (id: string, group: string, beforeId?: string) => boolean;
   setCalendarMember: (calendar: string, member: string) => void;
   setCalendarIcon: (calendar: string, icon?: PlannerIcon) => boolean;
+  setEventLabelEntity: (member: MemberId, entity: string) => boolean;
   setTodoList: (kind: TodoListKind, member: MemberId, list: string, previous: string) => void;
   setTodoListDisplay: (list: string, display: Partial<TodoDisplay>) => boolean;
   saveEvent: (event: FamilyEvent) => boolean;

@@ -235,3 +235,42 @@ for invalid_messages in [None, [], "[]", {}, [None, {"text": "Invalid entry"}]]:
     attributes["messages"] = invalid_messages
     assert render_voice() == "Legacy block."
 print("Voice source templates pass: selected/default sensor, ordered messages, malformed entries and legacy fallback.")
+
+
+# The locker-room label sensor reads the same Infoskjermen calendar post into {start, end, label} entries for the dashboard.
+class SecretLoader(yaml.SafeLoader):
+    pass
+
+
+SecretLoader.add_constructor("!secret", lambda loader, node: loader.construct_scalar(node))
+label_template = yaml.load(
+    (Path(__file__).resolve().parents[1] / "examples/home-assistant/locker-room-labels.yaml").read_text(), Loader=SecretLoader,
+)["template"][0]
+assert label_template["actions"][0]["variables"]["board"] == "home_harmony_locker_room_schedule"
+fetch_action = label_template["actions"][1]
+assert fetch_action["action"] == "rest_command.locker_room_schedule_page" and fetch_action["continue_on_error"] is True
+entries_template = env.from_string(label_template["actions"][2]["variables"]["locker_room_entries"])
+today_at = lambda value: f"2026-12-19T{int(value.split(':')[0]):02d}:{value.split(':')[1]}:00+01:00"
+label_html = calendar(
+    ("I dag", [entry("10:00 - 10:50", "Lag 7  Foreldrekamp (gard 2&amp;1)"), entry("9:00 - 9:45", "Lag 7 (gard 3)"),
+               entry("11:00 - 11:50", "JLag 7 (gard 4)"), entry("15:00 - 16:20", "Lag 7 uten garderobe"),
+               entry("", "Lag 7 (gard 5)", all_day="true")]),
+    ("I morgen", [entry("09:00 - 10:00", "Lag 7 (gard 6)")]),
+)
+def label_entries(page):
+    context = {"board": board, "today_at": lambda value: type("T", (), {"isoformat": lambda self: today_at(value)})()}
+    return literal_eval(entries_template.render(**context, **({} if page is None else {"locker_room_page": page})).strip())
+assert label_entries({"status": 200, "content": label_html}) == [
+    {"start": "2026-12-19T10:00:00+01:00", "end": "2026-12-19T10:50:00+01:00", "label": "Garderobe 2 og 1"},
+    {"start": "2026-12-19T09:00:00+01:00", "end": "2026-12-19T09:45:00+01:00", "label": "Garderobe 3"},
+]
+for page in [None, {"status": 500, "content": label_html}, {"status": 200, "content": "<main>Not a calendar</main>"}]:
+    assert label_entries(page) is None
+sensor = label_template["sensor"][0]
+assert sensor["default_entity_id"] == "sensor.afterglow_locker_rooms"
+keep = env.from_string(sensor["attributes"]["entries"])
+kept = [{"start": "x", "end": "y", "label": "Garderobe 1"}]
+this = type("This", (), {"attributes": {"entries": kept}, "state": "2026-12-19"})()
+assert keep.render(locker_room_entries=None, this=this) == str(kept), "A failed read keeps the earlier entries"
+assert keep.render(locker_room_entries=[], this=this) == "[]"
+print("Locker-room label sensor templates pass: today's team entries, locker rooms and failed reads.")

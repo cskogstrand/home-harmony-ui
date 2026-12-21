@@ -1,0 +1,55 @@
+# Merge this template entry into the `template:` list in Home Assistant's configuration.yaml.
+# It reuses rest_command.locker_room_schedule_page and the home_harmony_locker_room_schedule
+# secret from morning-summary-config.yaml, so add those first. Choose the sensor under
+# Settings > Household > Calendars > Labels on plans for the person who has the practice.
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/15"
+    actions:
+      - variables:
+          board: !secret home_harmony_locker_room_schedule
+      - action: rest_command.locker_room_schedule_page
+        data:
+          url: "{{ board.url }}"
+        response_variable: locker_room_page
+        continue_on_error: true
+      - variables:
+          # Today's ice times for the team as {start, end, label}, or none when the page could not be read.
+          locker_room_entries: >-
+            {% set page = locker_room_page if locker_room_page is defined else {} %}
+            {% set html = page.content if page.status | default(0) == 200 and page.content is string else '' %}
+            {% set main = html.split('<main', 1)[1].split('</main>', 1)[0] if '<main' in html else '' %}
+            {% if 'data-post-type="calendar"' not in main %}
+              {{ none }}
+            {% else %}
+              {% set words = '[^0-9A-Za-zÆØÅæøå]+' %}
+              {% set team = ' ' ~ (board.team | regex_replace(words, ' ') | upper | trim) ~ ' ' %}
+              {% set ns = namespace(entries=[]) %}
+              {% for day in main.split('class="date-title"')[1:] %}
+                {% set label = ((day | regex_findall('<label[^>]*>([^<]*)</label>')) or [''])[0] | trim | lower %}
+                {% if label == 'i dag' %}
+                  {% for item in day.split('<li')[1:] %}
+                    {% set times = ((item | regex_findall('class="time"[^>]*>\\s*(\\d{1,2}:\\d{2})\\s*-\\s*(\\d{1,2}:\\d{2})')) or [none])[0] %}
+                    {% set summary = ((item | regex_findall('class="summary"[^>]*>([^<]*)<')) or [''])[0] | replace('&amp;', '&') | trim %}
+                    {% set rooms = ((summary | regex_findall('\\(\\s*gard\\s*([^)]*)\\)', true)) or [''])[0] | regex_replace('\\s*&\\s*', ' og ') | trim %}
+                    {% if times and rooms and team | trim and team in ' ' ~ (summary | regex_replace(words, ' ') | upper) ~ ' ' %}
+                      {% set ns.entries = ns.entries + [{'start': today_at(times[0]).isoformat(), 'end': today_at(times[1]).isoformat(), 'label': 'Garderobe ' ~ rooms}] %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.entries }}
+            {% endif %}
+    sensor:
+      - name: Afterglow locker rooms
+        unique_id: afterglow_locker_rooms
+        default_entity_id: sensor.afterglow_locker_rooms
+        icon: mdi:door-open
+        # The date of the last successful read. When Infoskjermen does not answer, the earlier
+        # entries stay; they carry their own times, so yesterday's never land on today's plans.
+        state: "{{ now().date().isoformat() if locker_room_entries is not none else this.state }}"
+        attributes:
+          entries: "{{ locker_room_entries if locker_room_entries is not none else this.attributes.get('entries', []) }}"

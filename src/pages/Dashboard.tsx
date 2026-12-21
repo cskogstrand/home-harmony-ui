@@ -10,7 +10,7 @@ import { differenceInCalendarDays, parseISO } from "date-fns";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CalendarDays, CalendarClock, BookOpen, ChevronDown } from "lucide-react";
 import { useFamily, addDays, isWeekend, weekNumber, weekStart, type FamilyEvent, type MemberId } from "@/contexts/FamilyContext";
-import { EventEditor, EventButton, MemberAvatar, SchoolPreview } from "@/components/FamilyPlanner";
+import { EventEditor, EventButton, EventLabels, MemberAvatar, SchoolPreview } from "@/components/FamilyPlanner";
 import { PlannerIcon } from "@/components/ShoppingListIcon";
 import { EventDescription } from "@/components/EventDescription";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -87,6 +87,7 @@ export default function Dashboard() {
         <div className="next-event-copy">
           <div className="next-event-title"><h3>{next.icon && <PlannerIcon icon={next.icon} className="mr-2 inline size-[1em] align-[-.125em]" aria-hidden="true" />}{next.title}</h3><Badge variant="secondary" className="next-plan-countdown shrink-0 px-4 py-2 text-sm tabular-nums">{countdown}</Badge></div>
           <small>{[next.todo && t("Task"), memberName(next.member), next.location].filter(Boolean).join(" · ")}</small>
+          <EventLabels labels={next.labels} />
         </div>
         <div className="next-event-time"><time>{eventTimeLabel(next)}</time>{daysAway > 1 && <small>{dateLabel(next.date)}</small>}</div>
       </button>{next.note && <CollapsibleContent><EventDescription value={next.note} /></CollapsibleContent>}</> :

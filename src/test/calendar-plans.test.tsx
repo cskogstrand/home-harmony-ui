@@ -8,7 +8,7 @@ import type { CalendarEvent } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({ app: { currentHome: null, homeOnline: true, haUrl: "http://ha.example", watchCalendarEvents: vi.fn() }, family: {
   members: [{ id: "example" }], calendarMembers: { "home|calendar.example": "example", "home|calendar.other": "example" }, events: [],
-  wasteCalendarEntity: "", calendarIcons: {} as Record<string, string>,
+  wasteCalendarEntity: "", calendarIcons: {} as Record<string, string>, eventLabelEntities: {} as Record<string, string>,
   compareMembers: () => 0, isMemberVisible: () => true,
 } }));
 vi.mock("@/contexts/AppContext", () => ({ useApp: () => mocks.app }));
@@ -20,7 +20,7 @@ const receive = (call: number, events: CalendarEvent[] | null) => act(() => mock
 beforeEach(() => {
   mocks.family.members = [{ id: "example" }];
   mocks.family.calendarMembers = { "home|calendar.example": "example", "home|calendar.other": "example" };
-  mocks.family.wasteCalendarEntity = ""; mocks.family.calendarIcons = {};
+  mocks.family.wasteCalendarEntity = ""; mocks.family.calendarIcons = {}; mocks.family.eventLabelEntities = {};
   mocks.app.homeOnline = true; mocks.app.haUrl = "http://ha.example";
   mocks.app.watchCalendarEvents.mockReset();
   mocks.app.currentHome = mapHome(Object.fromEntries(["example", "other"].map(id => [`calendar.${id}`, state(`calendar.${id}`, "off")])), emptyRegistries, "home");
@@ -53,6 +53,33 @@ it("marks a calendar's plans with its chosen icon, leaving other calendars and w
   rerender();
   expect(result.current.events.find(plan => plan.title === "Marked")).toMatchObject({ wasteCollection: true });
   expect(icons()).toEqual({ Marked: undefined, Plain: undefined });
+});
+
+it("labels overlapping timed plans from the person's sensor and keeps them through unrelated updates", () => {
+  const timed = (summary: string, start: string, end: string): CalendarEvent => ({ summary, start: { dateTime: start }, end: { dateTime: end } });
+  const home = (entries: unknown, extra = {}) => {
+    const sensor = state("sensor.example_labels", "2026-10-29");
+    return mapHome({ "calendar.example": state("calendar.example", "off"), "calendar.other": state("calendar.other", "off"),
+      "sensor.example_labels": { ...sensor, attributes: { ...sensor.attributes, entries } }, ...extra }, emptyRegistries, "home");
+  };
+  const entries = [{ start: "2026-10-29T15:00:00Z", end: "2026-10-29T16:20:00Z", label: "Garderobe 1" }];
+  mocks.app.currentHome = home(entries);
+  mocks.family.eventLabelEntities = { example: "home|sensor.example_labels" };
+  const { result, rerender } = renderHook(() => useCalendarPlans("2026-10-29", "2026-10-30"));
+  receive(0, [timed("Practice", "2026-10-29T14:30:00Z", "2026-10-29T16:20:00Z"), timed("Dinner", "2026-10-29T17:00:00Z", "2026-10-29T18:00:00Z")]);
+  receive(1, [event("All day")]);
+  const labels = () => Object.fromEntries(result.current.events.map(plan => [plan.title, plan.labels]));
+  expect(labels()).toEqual({ Practice: ["Garderobe 1"], Dinner: undefined, "All day": undefined });
+  const practice = result.current.events.find(plan => plan.title === "Practice");
+  mocks.app.currentHome = home(entries, { "sensor.example": state("sensor.example", "42") });
+  rerender();
+  expect(result.current.events.find(plan => plan.title === "Practice")).toBe(practice);
+  mocks.app.currentHome = home([{ ...entries[0], label: "Garderobe 3" }]);
+  rerender();
+  expect(labels().Practice).toEqual(["Garderobe 3"]);
+  mocks.family.eventLabelEntities = {};
+  rerender();
+  expect(labels().Practice).toBeUndefined();
 });
 
 it("normalizes only the chosen waste source, follows its person assignment and stops showing hidden or unassigned collections", () => {

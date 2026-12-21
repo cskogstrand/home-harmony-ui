@@ -2,7 +2,7 @@ import { msg, type Message } from "@/lib/i18n";
 import { useI18n } from "@/hooks/use-i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, X, CloudSun, Wifi, Users, BookOpen, CalendarDays, ListChecks, House, Trash2, Eye, SlidersHorizontal, LoaderCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, X, CloudSun, Wifi, Users, BookOpen, CalendarDays, ListChecks, House, Trash2, Eye, SlidersHorizontal, LoaderCircle, Tag } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { useFamily, type TodoListKind } from "@/contexts/FamilyContext";
 import { SettingsPanels } from "@/components/SettingsPanels";
@@ -39,7 +39,7 @@ function ShoppingShortcuts({ items, save }: { items: string[]; save: (items: str
 export default function HomeSettings({ section, guided = false }: { guided?: boolean; section: "connection" | "people" | "timetables" | "calendars" | "lists" | "weather" }) {
   const { t, message } = useI18n();
   const { haUrl, connect, disconnect, connectionStatus, connectionError, currentHome, currentUser, metadataWarnings, homeOnline } = useApp();
-  const { allMembers: members, memberName, moveMember, compareMembers, isMemberVisible, setMemberVisible, hasTimetable, setTimetableEnabled, calendarMembers, setCalendarMember, calendarIcons, setCalendarIcon, wasteCalendarEntity, todoLists, setTodoList, setTodoListDisplay, weatherEntity, setWeatherEntity, weatherTemperatureEntity, setWeatherTemperatureEntity, weatherPlacement, setWeatherPlacement } = useFamily();
+  const { allMembers: members, memberName, moveMember, compareMembers, isMemberVisible, setMemberVisible, hasTimetable, setTimetableEnabled, calendarMembers, setCalendarMember, calendarIcons, setCalendarIcon, eventLabelEntities, setEventLabelEntity, wasteCalendarEntity, todoLists, setTodoList, setTodoListDisplay, weatherEntity, setWeatherEntity, weatherTemperatureEntity, setWeatherTemperatureEntity, weatherPlacement, setWeatherPlacement } = useFamily();
   const shared = useSharedConfiguration();
   const sharedUnavailable = !shared?.state.loaded || !!shared.state.error;
   const assignmentsDisabled = !homeOnline || sharedUnavailable;
@@ -193,7 +193,14 @@ export default function HomeSettings({ section, guided = false }: { guided?: boo
       })}</div>}
       {guided && homeOnline && haUrl && !!calendars.length && <a className="text-link justify-self-start" href={`${haUrl}/config/integrations`} target="_blank" rel="noreferrer">{t("Add a calendar integration")}</a>}
       </section> },
-      ...(guided ? [] : [{ id: "waste", label: t("Waste collection"), icon: Trash2, content: <section className="settings-card space-y-3">
+      ...(guided ? [] : [{ id: "event-labels", label: t("Labels on plans"), icon: Tag, content: <section className="settings-card space-y-3">
+        <PanelTitle icon={Tag}>{t("Labels on plans")}</PanelTitle>
+        <p id="event-labels-help" className="text-sm text-muted-foreground">{t("Show short labels from a Home Assistant sensor, such as a locker room, on a person’s calendar plans that overlap the label’s time. The sensor lists them in its entries attribute.")}</p>
+        {calendarPeople.map(person => <EntityPicker key={person.id} label={t("Labels for {value1}", { value1: person.name })} describedBy="event-labels-help"
+          entities={currentHome.entities.filter(entity => entity.domain === "sensor")} groupByDevice={false} clearLabel={t("Clear selection")}
+          value={currentHome.entities.find(entity => entity.entityId === eventLabelEntities[person.id])?.preferenceId ?? eventLabelEntities[person.id] ?? ""}
+          disabled={sharedUnavailable} placeholder={t("No sensor selected")} onChange={value => setEventLabelEntity(person.id, value)} />)}
+      </section> }, { id: "waste", label: t("Waste collection"), icon: Trash2, content: <section className="settings-card space-y-3">
         <PanelTitle icon={Trash2}>{t("Waste collection")}</PanelTitle>
         <div className="space-y-3">
           <p id="waste-person-help" className="text-sm text-muted-foreground">{t("Show waste collections for this person in Calendar and Everyone’s day, using the same dates as Waste collection on Today.")}</p>

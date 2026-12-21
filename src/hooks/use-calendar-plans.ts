@@ -4,6 +4,7 @@ import { useApp } from "@/contexts/AppContext";
 import { useFamily, sortEvents, type FamilyEvent } from "@/contexts/FamilyContext";
 import { calendarBoundary } from "@/lib/ha-model";
 import { calendarPlans, wasteCalendarPlans } from "@/lib/family-calendar";
+import { labelEvents, readEventLabels, type EventLabel } from "@/lib/event-labels";
 import type { CalendarEvent } from "@/types/api";
 import { useCalendarTodos } from "./use-calendar-todos";
 
@@ -13,7 +14,7 @@ const noLocalEvents: FamilyEvent[] = [];
 export function useCalendarPlans(start: string, end: string) {
   const { t } = useI18n();
   const { currentHome, homeOnline, haUrl, watchCalendarEvents } = useApp();
-  const { events, calendarMembers, calendarIcons, members, compareMembers, isMemberVisible, wasteCalendarEntity } = useFamily();
+  const { events, calendarMembers, calendarIcons, eventLabelEntities, members, compareMembers, isMemberVisible, wasteCalendarEntity } = useFamily();
   const localEvents = useMemo(() => events.length ? events.filter(event => isMemberVisible(event.member)) : noLocalEvents, [events, isMemberVisible]);
   const [refresh, setRefresh] = useState(0);
   const todos = useCalendarTodos(start, end, refresh);
@@ -62,7 +63,11 @@ export function useCalendarPlans(start: string, end: string) {
       return assignment.icon ? plans.map(plan => ({ ...plan, icon: assignment.icon })) : plans;
     });
   }, [result, requestKey, assignmentKey, start, end, currentHome.timeZone]);
-  const plans = useMemo(() => sortEvents([...localEvents, ...remote, ...todos.events]), [localEvents, remote, todos.events]);
+  // Like the assignments, key the label sensors by their readings so unrelated sensor updates keep the plans.
+  const labelKey = JSON.stringify(Object.fromEntries(Object.entries(eventLabelEntities).map(([member, id]) =>
+    [member, readEventLabels(currentHome.entities.find(entity => entity.preferenceId === id || entity.entityId === id))])));
+  const labelled = useMemo(() => labelEvents(remote, JSON.parse(labelKey) as Record<string, EventLabel[]>, currentHome.timeZone), [remote, labelKey, currentHome.timeZone]);
+  const plans = useMemo(() => sortEvents([...localEvents, ...labelled, ...todos.events]), [localEvents, labelled, todos.events]);
   // Local plans remain reachable when their HA person is removed or has not loaded yet.
   const people = useMemo(() => [...members, ...[...new Set(localEvents.map(e => e.member))]
     .filter(id => id !== "everyone" && !members.some(m => m.id === id))

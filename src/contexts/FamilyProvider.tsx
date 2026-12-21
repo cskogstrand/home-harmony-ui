@@ -127,6 +127,11 @@ const FamilyStore = memo(function FamilyStore({ children, people, timeZone }: { 
       if (icon) calendarIcons[calendar] = icon; else delete calendarIcons[calendar];
       return { ...p, calendarIcons };
     }),
+    setEventLabelEntity: (member, entity) => setPlanner(p => {
+      const eventLabelEntities = { ...p.eventLabelEntities };
+      if (entity) eventLabelEntities[member] = entity; else delete eventLabelEntities[member];
+      return { ...p, eventLabelEntities };
+    }),
     setTodoList: (kind, member, list, previous) => setPlanner(p => {
       const owner = kind === "shopping" ? "everyone" : member;
       const todoLists = Object.fromEntries(Object.entries(p.todoLists).filter(([id, assigned]) => {
