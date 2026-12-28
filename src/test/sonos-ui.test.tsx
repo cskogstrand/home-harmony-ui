@@ -95,6 +95,19 @@ it("groups only after Apply, keeps the coordinator selected and disables unavail
   fireEvent.click(screen.getByRole("button", { name: "Apply group" }));
   await waitFor(() => expect(mocks.app.command.mock.calls).toEqual([["media_player.kitchen", "unjoin"], ["media_player.lounge", "join", ["media_player.studio"]]]));
 });
+it("offers volume for a newly chosen speaker before Apply and marks it as not in the group yet", async () => {
+  mount(); openGroup();
+  expect(screen.queryByRole("slider", { name: "Volume for Demo studio" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Demo studio" }));
+  expect(screen.getAllByText("Not in the group yet")).toHaveLength(1);
+  expect(screen.getByRole("checkbox", { name: /Demo studio.*Not in the group yet/ })).toBeChecked();
+  fireEvent.keyDown(screen.getByRole("slider", { name: "Volume for Demo studio" }), { key: "ArrowRight" });
+  await act(async () => {});
+  expect(mocks.app.command.mock.calls).toEqual([["media_player.studio", "volume_set", .31]]);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Demo studio/ }));
+  expect(screen.queryByRole("slider", { name: "Volume for Demo studio" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Not in the group yet")).not.toBeInTheDocument();
+});
 it("reports partial group-volume failures and never retries commands", async () => {
   mocks.app.command.mockImplementation(async id => { if (id === "media_player.kitchen") throw new Error("failed"); });
   mount();
@@ -110,7 +123,7 @@ it("keeps failed group edits and the HA error visible inside the dialog without 
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Demo studio" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Apply group" }));
   await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Example speaker did not respond"));
-  expect(within(dialog).getByRole("checkbox", { name: "Demo studio" })).toBeChecked();
+  expect(within(dialog).getByRole("checkbox", { name: /Demo studio/ })).toBeChecked();
   expect(mocks.app.command.mock.calls).toEqual([["media_player.lounge", "join", ["media_player.studio"]]]);
 });
 it("browses playlists with the native library ID and suppresses queueing favorites that ignore enqueue", async () => {

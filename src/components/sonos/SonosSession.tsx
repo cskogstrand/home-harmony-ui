@@ -8,6 +8,7 @@ import { SONOS_CONFIRM_MS, groupVolume, groupVolumeChanges, mediaTime, playbackP
 import { Button } from "@/components/ui/button";
 import { Range } from "@/components/devices/CardControls";
 import { DeviceControl } from "@/components/devices/DeviceControl";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { SonosLibrary, type SonosCall, type SonosRun } from "@/components/sonos/SonosLibrary";
@@ -140,7 +141,7 @@ export function SonosSession({ selected, players, selectPlayer, roomPicker, expa
       </SonosPlayer>
       <div className="sonos-player-actions">
         <SonosLibrary player={coordinator ?? selected} destination={members.map(member => member.name).join(" + ")} disabled={blocked} pending={pending} commandError={error} run={run} call={call} revision={revision} onChangeRoom={roomPicker ? () => modalRooms.current?.querySelector("button")?.focus() : undefined} />
-        <SonosRooms key={selected.entityId} players={players} selected={selected} coordinator={coordinator} members={members} disabled={blocked} pending={pending} targets={targets} error={error} run={run} call={call} setVolume={setVolume} />
+        <SonosRooms key={selected.entityId} players={players} coordinator={coordinator} members={members} disabled={blocked} pending={pending} targets={targets} error={error} run={run} call={call} setVolume={setVolume} />
         <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
           <DialogTrigger asChild><Button variant="ghost"><SlidersHorizontal size={19} aria-hidden="true" />{t("Speaker settings")}</Button></DialogTrigger>
           <DialogContent className="sonos-controls-dialog" aria-busy={busy}>
@@ -223,7 +224,7 @@ function SonosPlayer({ player, members, disabled, pending, send, children, compa
   </>;
 }
 
-function SonosRooms({ players, selected, coordinator, members, disabled, pending, targets, error, run, call, setVolume }: { players: Entity[]; selected: Entity; coordinator?: Entity; members: Entity[]; disabled: boolean; pending: Pending; targets: Record<string, number>; error: Message; run: SonosRun; call: SonosCall; setVolume: (key: string, changes: VolumeChange[], shown: number) => Promise<void> }) {
+function SonosRooms({ players, coordinator, members, disabled, pending, targets, error, run, call, setVolume }: { players: Entity[]; coordinator?: Entity; members: Entity[]; disabled: boolean; pending: Pending; targets: Record<string, number>; error: Message; run: SonosRun; call: SonosCall; setVolume: (key: string, changes: VolumeChange[], shown: number) => Promise<void> }) {
   const { services, commands, homeOnline } = useApp();
   const { message: t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -257,12 +258,19 @@ function SonosRooms({ players, selected, coordinator, members, disabled, pending
         <DialogHeader><DialogTitle>{t("Group settings")}</DialogTitle><DialogDescription>{t("Choose rooms to play together. Added rooms will switch to this group’s music.")}</DialogDescription></DialogHeader>
         <div className="sonos-controls-body">
         {error && <p className="sonos-feedback" role="alert">{t(error)}</p>}
-        <section className="sonos-controls-section" aria-label={t("Room volumes")}><h3>{t("Room volumes")}</h3><div className="sonos-room-list">{members.map(member => <div className="sonos-room" key={member.entityId}>
-      <div className="sonos-room-heading">{pending[`volume:${member.entityId}`] ? <LoaderCircle size={20} className="motion-safe:animate-spin" aria-hidden="true" /> : <Speaker size={20} aria-hidden="true" />}<strong>{member.name}</strong>{member.entityId === selected.entityId && <span className="sr-only">{t("Selected")}</span>}
-        <Button variant="ghost" size="icon" aria-label={t(member.attributes.is_volume_muted === true ? "Unmute {name}" : "Mute {name}", { name: member.name })} title={t(member.attributes.is_volume_muted === true ? "Unmute" : "Mute")} aria-pressed={member.attributes.is_volume_muted === true} loading={!!pending[`mute:${member.entityId}`]} disabled={disabled || !available(member) || !supportsAction(member, "volume_mute", services)} onClick={() => { const muted = member.attributes.is_volume_muted !== true; void run(() => call(member.entityId, "volume_mute", muted), `mute:${member.entityId}`, sonosConfirmation(member, "volume_mute", muted)); }}>{member.attributes.is_volume_muted === true ? <VolumeX size={19} /> : <Volume2 size={19} />}</Button>
-      </div>
-      {available(member) ? <Range label="Volume" ariaLabel={t("Volume for {name}", { name: member.name })} value={targets[`volume:${member.entityId}`] ?? volumePercent(member)} commitOnly disabled={disabled || !supportsAction(member, "volume_set", services) || volumePercent(member) === undefined} set={value => { void setVolume(`volume:${member.entityId}`, [{ entityId: member.entityId, volume: value / 100 }], value); }} /> : <p className="sonos-caption">{t("Unavailable")}</p>}
-    </div>)}</div>
+        <section className="sonos-controls-section" aria-label={t("Rooms in group")}><h3>{t("Rooms in group")}</h3>
+      <Button variant="ghost" disabled={disabled || !groupable} onClick={() => setDraft([...new Set([...memberIds, ...players.filter(player => available(player) && supportsAction(player, "join", services)).map(player => player.entityId)])])}>{t("Select all available rooms")}</Button>
+      <div className="sonos-group-editor">{players.map(player => {
+        const id = player.entityId, chosen = draft.includes(id), joined = memberIds.includes(id), muted = player.attributes.is_volume_muted === true;
+        const volumeKey = `volume:${id}`, muteKey = `mute:${id}`;
+        return <div className="sonos-room" key={id}>
+          <div className="sonos-room-heading">
+            <label><Checkbox checked={chosen} disabled={disabled || !groupable || id === coordinator?.entityId || !available(player) || !supportsAction(player, joined ? "unjoin" : "join", services) || !!commands[id]?.pending} onCheckedChange={checked => setDraft(ids => checked ? [...ids, id] : ids.filter(other => other !== id))} /><span>{player.name}{id === coordinator?.entityId && <small>{t("Plays this group’s music")}</small>}{!available(player) && <small>{t("Unavailable")}</small>}{chosen && !joined && <small><StatusBadge variant="pending" className="text-foreground">{t("Not in the group yet")}</StatusBadge></small>}</span></label>
+            {chosen && available(player) && <Button variant="ghost" size="icon" aria-label={t(muted ? "Unmute {name}" : "Mute {name}", { name: player.name })} title={t(muted ? "Unmute" : "Mute")} aria-pressed={muted} loading={!!pending[muteKey]} disabled={disabled || !supportsAction(player, "volume_mute", services)} onClick={() => { void run(() => call(id, "volume_mute", !muted), muteKey, sonosConfirmation(player, "volume_mute", !muted)); }}>{pending[volumeKey] ? <LoaderCircle size={19} className="motion-safe:animate-spin" /> : muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</Button>}
+          </div>
+          {chosen && available(player) && <Range label="Volume" ariaLabel={t("Volume for {name}", { name: player.name })} value={targets[volumeKey] ?? volumePercent(player)} commitOnly disabled={disabled || !supportsAction(player, "volume_set", services) || volumePercent(player) === undefined} set={value => { void setVolume(volumeKey, [{ entityId: id, volume: value / 100 }], value); }} />}
+        </div>;
+      })}</div>
       {!!muteMembers.length && <Button variant="ghost" disabled={disabled} loading={!!pending[muteGroupKey]} onClick={() => {
         const muted = !allMuted, confirmations = muteMembers.map(member => sonosConfirmation(member, "volume_mute", muted));
         void run(async () => {
@@ -270,10 +278,7 @@ function SonosRooms({ players, selected, coordinator, members, disabled, pending
           if (results.some(result => result.status === "rejected")) throw new Error("Some speakers did not respond. Check each room’s mute setting before trying again.");
         }, muteGroupKey, reported => confirmations.every(confirmed => confirmed?.(reported)));
       }}>{allMuted ? <Volume2 size={17} /> : <VolumeX size={17} />}{t(allMuted ? "Unmute group" : "Mute group")}</Button>}
-    </section><section className="sonos-controls-section" aria-label={t("Rooms in group")}><h3>{t("Rooms in group")}</h3><div className="sonos-group-editor">
-      <Button variant="ghost" disabled={disabled || !groupable} onClick={() => setDraft([...new Set([...memberIds, ...players.filter(player => available(player) && supportsAction(player, "join", services)).map(player => player.entityId)])])}>{t("Select all available rooms")}</Button>
-      {players.map(player => <label key={player.entityId}><Checkbox checked={draft.includes(player.entityId)} disabled={disabled || !groupable || player.entityId === coordinator?.entityId || !available(player) || !supportsAction(player, memberIds.includes(player.entityId) ? "unjoin" : "join", services) || !!commands[player.entityId]?.pending} onCheckedChange={checked => setDraft(ids => checked ? [...ids, player.entityId] : ids.filter(id => id !== player.entityId))} /><span>{player.name}{player.entityId === coordinator?.entityId && <small>{t("Plays this group’s music")}</small>}{!available(player) && <small>{t("Unavailable")}</small>}</span></label>)}
-    </div></section></div>
+    </section></div>
         <DialogFooter><Button variant="ghost" disabled={!!pending[groupKey]} onClick={() => setOpen(false)}>{t(groupChanged ? "Cancel" : "Done")}</Button><Button loading={!!pending[groupKey]} disabled={disabled || !homeOnline || !groupable || !groupChanged} onClick={() => { void apply(); }}><Check size={17} />{t("Apply group")}</Button></DialogFooter>
       </DialogContent>
   </Dialog>;

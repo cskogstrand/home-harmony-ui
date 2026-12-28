@@ -26,7 +26,7 @@ Use play/pause, previous/next, shuffle, repeat and seeking when the speaker repo
 
 ## Rooms and volume
 
-**Group settings** shows room volumes, mute controls and group selection together in one scrollable dialog, without tabs or separate pages. Volume and mute commands take effect immediately. Room selections are drafts until **Apply group** is pressed; **Cancel** discards those selections without undoing volume changes. **Done** closes the dialog when membership is unchanged.
+**Group settings** lists the rooms in one scrollable dialog. Each chosen room shows its volume and mute control directly below its name. A newly chosen room shows them at once, marked **Not in the group yet**, so you can set its level before applying the group. Volume and mute commands take effect immediately on that speaker, even before it joins; **Mute group** covers only rooms already in the group. Room selections are drafts until **Apply group** is pressed; **Cancel** discards those selections without undoing volume changes. **Done** closes the dialog when membership is unchanged.
 
 Added rooms switch to the coordinator's music. The coordinator remains selected; remove the other rooms to split a group. **Select all available rooms** prepares a whole-home group before applying it. Unavailable speakers cannot be added or changed. If another controller changes membership while the dialog is open, reopen it before applying. Failed edits remain open with the Home Assistant error reason when supplied. Grouping waits up to 45 seconds per added speaker (45 seconds for ungrouping) to accommodate Sonos topology updates; it does not replay timed-out commands.
 
