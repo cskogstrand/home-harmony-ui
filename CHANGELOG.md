@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.12
+
+<!-- release-source: 2d58b352335b3d0166a938fff839e8fd975cf1c3 -->
+
+- feat: set volume under each chosen Sonos room
+- docs: note that releases go through deploy.sh
+
 ## 0.11.11
 
 <!-- release-source: c78952b1081c1ef63fc3ee3e378739a374966f3d -->
