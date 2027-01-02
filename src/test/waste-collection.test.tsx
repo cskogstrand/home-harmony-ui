@@ -222,3 +222,14 @@ it("merges pickups that share a date into one row with every fraction's icon", (
   expect(rows[1]).toHaveTextContent("In 3 days");
   expect(screen.queryByText("Garden waste")).not.toBeInTheDocument();
 });
+
+it("keeps a fixed look-ahead visible beyond the configured days, also without pickups", () => {
+  data.wasteCollectionDays = 0;
+  data.app.watchCalendarEvents.mockImplementation((_id, _from, _to, _signal, receive) => receive(events.slice(-1)));
+  const view = render(<WasteCollection days={90} />);
+  expect(screen.getByText("Outside range").closest("li")).toHaveTextContent("In 90 days");
+  data.app.watchCalendarEvents.mockImplementation((_id, _from, _to, _signal, receive) => receive([]));
+  data.today = "2026-10-25";
+  view.rerender(<WasteCollection days={90} />);
+  expect(screen.getByRole("status")).toHaveTextContent("No waste collections in the next 90 days.");
+});

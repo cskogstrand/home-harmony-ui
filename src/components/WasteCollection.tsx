@@ -34,9 +34,11 @@ export function WasteTypeIcons({ title, size = 20 }: { title: string | string[];
   return <span className="waste-collection-icons" aria-hidden="true">{icons.map((Icon, index) => <Icon key={index} size={size} />)}</span>;
 }
 
-export function WasteCollection() {
+// Today passes nothing and hides without pickups inside the configured days; a fixed `days` keeps the panel visible.
+export function WasteCollection({ days }: { days?: number }) {
   const { t, dateLabel } = useI18n();
   const { today, time, wasteCalendarEntity, wasteCollectionDays } = useFamily();
+  const daysAhead = days ?? wasteCollectionDays;
   const { currentHome, homeOnline, haUrl, watchCalendarEvents } = useApp();
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState<{ key: string; events: CalendarEvent[] | null }>();
@@ -44,7 +46,7 @@ export function WasteCollection() {
   const entityId = calendar?.entityId;
   const ready = homeOnline && !!calendar && available(calendar);
   const from = calendarBoundary(today, currentHome.timeZone);
-  const end = addDays(today, wasteCollectionDays + 1);
+  const end = addDays(today, daysAhead + 1);
   const to = calendarBoundary(end, currentHome.timeZone);
   const key = JSON.stringify([haUrl, entityId, from, to, refresh]);
   useEffect(() => {
@@ -60,7 +62,7 @@ export function WasteCollection() {
   const pickups = (events ?? []).map(event => {
     const date = wasteCollectionDate(event, currentHome.timeZone);
     return { title: event.summary || t("Waste collection"), date, daysAway: differenceInCalendarDays(parseISO(date), parseISO(today)) };
-  }).filter(({ daysAway }) => daysAway >= 0 && daysAway <= wasteCollectionDays)
+  }).filter(({ daysAway }) => daysAway >= 0 && daysAway <= daysAhead)
     .sort((a, b) => a.date.localeCompare(b.date));
   // Pickups on the same date share one row with every fraction's icon.
   const collections: { date: string; daysAway: number; titles: string[] }[] = [];
@@ -73,7 +75,8 @@ export function WasteCollection() {
     : !homeOnline ? t("Calendars unavailable while offline.")
     : !ready ? t("Waste collection calendar unavailable. Check the calendar or choose another in Customize Today.")
     : events === undefined ? t("Loading your calendar…")
-    : events === null ? t("Could not load waste collections. Check the calendar integration and try again.") : "";
+    : events === null ? t("Could not load waste collections. Check the calendar integration and try again.")
+    : days !== undefined && !collections.length ? t("No waste collections in the next {count} days.", { count: days }) : "";
   const loading = ready && events === undefined;
   if (!status && !collections.length) return null;
   return <section className="glow-panel waste-collection" aria-label={t("Waste collection")} aria-busy={loading}>

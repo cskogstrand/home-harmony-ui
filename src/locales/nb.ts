@@ -1699,6 +1699,7 @@ export const nb = {
   "In {minutes} min": "Om {minutes} min",
   "In {hours} h {minutes} min": "Om {hours} t {minutes} min",
   "In {hours} h": "Om {hours} t",
+  "No waste collections in the next {count} days.": "Ingen tømminger de neste {count} dagene.",
   "Choose a waste collection calendar in Customize Today.": "Velg en kalender for avfallstømming under Tilpass I dag.",
   "Waste collection calendar unavailable. Check the calendar or choose another in Customize Today.": "Tømmekalenderen er utilgjengelig. Sjekk kalenderen eller velg en annen under Tilpass I dag.",
   "Could not load waste collections. Check the calendar integration and try again.": "Kunne ikke laste tømmevarsler. Sjekk kalenderintegrasjonen og prøv igjen.",

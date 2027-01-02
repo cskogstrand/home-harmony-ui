@@ -105,6 +105,7 @@ it("assigns waste collections to an active person and shows the same single coll
   const collection = await screen.findByRole("button", { name: /Mat- og Restavfall.*Tømt i dag/ });
   expect(collection.querySelectorAll(".waste-collection-icons svg")).toHaveLength(2);
   expect(screen.getAllByRole("button", { name: /Mat- og Restavfall/ })).toHaveLength(1);
+  expect(screen.getByRole("region", { name: "Tømmevarsler" })).toHaveTextContent("Mat- og RestavfallTømt i dag");
   fireEvent.click(screen.getByRole("button", { name: "Måned" }));
   const monthCollection = screen.getByRole("button", { name: /Mat- og Restavfall.*Tømt i dag/ });
   expect(monthCollection.querySelectorAll(".waste-collection-icons svg")).toHaveLength(2);

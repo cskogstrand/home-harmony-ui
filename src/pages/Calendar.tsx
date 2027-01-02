@@ -13,6 +13,7 @@ import { PageHeading, MemberAvatar, EventButton, EventEditor } from "@/component
 import { CalendarViewControls, FamilyWeekGrid, HomeAssistantCalendar } from "@/components/FamilyCalendar";
 import { PlannerCardBackdrop, PlannerCardIcon } from "@/components/CardArtwork";
 import { CalendarDay, CalendarMonth } from "@/components/CalendarViews";
+import { WasteCollection } from "@/components/WasteCollection";
 import { AvatarFilters } from "@/components/AvatarFilters";
 import "./calendar.css";
 
@@ -23,7 +24,7 @@ const nextLabels = { month: "Next month", week: "Next week", day: "Next day" } a
 export default function Calendar() {
   const { t, dateLabel } = useI18n();
   const { homeOnline, currentHome, connectionStarting } = useApp();
-  const { today, calendar, calendarMembers, todoLists } = useFamily();
+  const { today, calendar, calendarMembers, todoLists, wasteCalendarEntity } = useFamily();
   const [params, setParams] = useSearchParams();
   const selected = params.get("date"), selectedWeek = params.get("week"), selectedView = params.get("view");
   const validDate = isPlannerDate(selected) ? selected : null;
@@ -110,6 +111,7 @@ export default function Calendar() {
             {homeOnline && !personal.length && <div className="empty-note"><CalendarDays size={25} aria-hidden="true" /><p>{unavailable || t("No plans yet.")}</p></div>}
           </section>;
         })}</div>}
+    {wasteCalendarEntity && <WasteCollection days={90} />}
     <EventEditor open={editorOpen} onOpenChange={setEditorOpen} onSaved={data.refresh} event={editing} date={newPlan?.date ?? date} member={newPlan?.member ?? (member === "all" ? undefined : member)} />
   </div>;
 }
