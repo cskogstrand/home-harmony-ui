@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.13
+
+<!-- release-source: 5f013336ffd876d5f63e72b6216fc85159801040 -->
+
+- feat: show next waste pickups below the calendar
+
 ## 0.11.12
 
 <!-- release-source: 2d58b352335b3d0166a938fff839e8fd975cf1c3 -->
